@@ -1,0 +1,416 @@
+import type { ChoiceQuestion, Lesson, LessonMode, MasteryState, PlanDay } from '../types';
+import type { Memory, TopicProgress, LearnerQuestion, LearnerAnswer } from '../memory/schema';
+import { masteryState, PASS_SCORE } from './mastery';
+import { schedule, newSrs, gradeFromScore, isDue, DAY_MS, type Grade } from './srs';
+import { sanitizeForStorage } from '../memory/privacy';
+import { TOPIC_BY_ID, TOPICS } from '../../content/disciplines';
+import { LESSON_BY_ID, LESSON_BY_TOPIC } from '../../content/lessons';
+
+/**
+ * Образовательный движок. Все функции — «мутаторы» черновика памяти (draft),
+ * который MemoryProvider затем сохраняет. Это упрощает тестирование: на вход — память, на выход — изменённая память.
+ */
+
+let idCounter = 0;
+export const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(idCounter++).toString(36)}`;
+
+function log(m: Memory, event: string, now: Date) {
+  m.log.push({ date: now.toISOString(), event });
+  if (m.log.length > 500) m.log.splice(0, m.log.length - 500);
+}
+
+export function ensureProgress(m: Memory, topicId: string): TopicProgress {
+  if (!m.progress[topicId]) {
+    m.progress[topicId] = {
+      topicId,
+      attempts: [],
+      explanations: 0,
+      tasksDone: 0,
+      deepDone: false,
+      altExplanationsShown: 0,
+      srs: newSrs(),
+    };
+  }
+  return m.progress[topicId];
+}
+
+export function touchTopic(m: Memory, topicId: string, now: Date = new Date()) {
+  const p = ensureProgress(m, topicId);
+  p.startedAt ??= now.toISOString();
+  p.lastStudiedAt = now.toISOString();
+}
+
+/* ─────────────── Незавершённые уроки ─────────────── */
+
+export function saveLessonPosition(m: Memory, lessonId: string, mode: LessonMode, blockIndex: number, now: Date = new Date()) {
+  m.unfinished[lessonId] = { lessonId, mode, blockIndex, updatedAt: now.toISOString() };
+  const lesson = LESSON_BY_ID[lessonId];
+  if (lesson) touchTopic(m, lesson.topicId, now);
+}
+
+/* ─────────────── Тесты ─────────────── */
+
+export interface QuizAnswer {
+  questionId: string;
+  chosen: number;
+}
+
+export interface QuizOutcome {
+  correct: number;
+  total: number;
+  score: number;
+  passed: boolean;
+  wrong: { question: ChoiceQuestion; chosen: number }[];
+  newMisconceptions: string[];
+  gapTopics: string[];
+  needsAltExplanation: boolean;
+  stateBefore: MasteryState;
+  stateAfter: MasteryState;
+  planChanges: string[];
+}
+
+function findQuestion(lesson: Lesson, id: string): ChoiceQuestion | undefined {
+  return (
+    lesson.quiz.find((q) => q.id === id) ??
+    lesson.blocks.flatMap((b) => (b.type === 'check' ? [b.question] : [])).find((q) => q.id === id)
+  );
+}
+
+export function recordQuiz(
+  m: Memory,
+  lessonId: string,
+  mode: LessonMode,
+  answers: QuizAnswer[],
+  now: Date = new Date(),
+  opts: { isReview?: boolean } = {},
+): QuizOutcome {
+  const lesson = LESSON_BY_ID[lessonId];
+  if (!lesson) throw new Error(`Неизвестный урок: ${lessonId}`);
+  const p = ensureProgress(m, lesson.topicId);
+  const stateBefore = masteryState(p, now);
+  touchTopic(m, lesson.topicId, now);
+
+  const wrong: QuizOutcome['wrong'] = [];
+  let correct = 0;
+  const newMisconceptions: string[] = [];
+  const gapTopics = new Set<string>();
+
+  for (const a of answers) {
+    const q = findQuestion(lesson, a.questionId);
+    if (!q) continue;
+    const option = q.options[a.chosen];
+    const misId = `${q.id}:${a.chosen}`;
+    if (a.chosen === q.correct) {
+      correct++;
+      // Ошибка исправлена: тот же вопрос теперь отвечен верно.
+      for (const mc of m.misconceptions) if (mc.id.startsWith(`${q.id}:`) && !mc.resolved) mc.resolved = true;
+    } else {
+      wrong.push({ question: q, chosen: a.chosen });
+      if (option?.misconception) {
+        const existing = m.misconceptions.find((x) => x.id === misId);
+        if (existing) {
+          existing.count++;
+          existing.lastSeen = now.toISOString();
+          existing.resolved = false;
+        } else {
+          m.misconceptions.push({
+            id: misId,
+            text: option.misconception,
+            topicId: lesson.topicId,
+            firstSeen: now.toISOString(),
+            lastSeen: now.toISOString(),
+            count: 1,
+            resolved: false,
+          });
+          newMisconceptions.push(option.misconception);
+        }
+      }
+      if (q.gapTopic && masteryState(m.progress[q.gapTopic], now) !== 'mastered' && masteryState(m.progress[q.gapTopic], now) !== 'advanced') {
+        gapTopics.add(q.gapTopic);
+      }
+    }
+  }
+
+  const total = answers.length;
+  const score = total ? correct / total : 0;
+  const passed = score >= PASS_SCORE;
+
+  p.attempts.push({
+    date: now.toISOString(),
+    lessonId,
+    mode,
+    correct,
+    total,
+    wrongIds: wrong.map((w) => w.question.id),
+  });
+  if (p.attempts.length > 50) p.attempts.splice(0, p.attempts.length - 50);
+
+  // Интервальное повторение темы.
+  const grade: Grade = gradeFromScore(score);
+  if (opts.isReview || p.srs.reps > 0) {
+    p.srs = schedule(p.srs, grade, now);
+  } else if (passed) {
+    // Первое успешное прохождение → первое повторение завтра.
+    p.srs = schedule(p.srs, grade, now);
+  }
+
+  if (mode === 'deep' && passed) p.deepDone = true;
+
+  // Карточки урока попадают в колоду после первого прохождения.
+  ensureCards(m, lesson, now);
+
+  // Урок завершён — убираем из незавершённых.
+  delete m.unfinished[lessonId];
+
+  const needsAltExplanation = score < 0.6;
+  if (needsAltExplanation) p.altExplanationsShown++;
+
+  // Пробелы в фундаменте.
+  const planChanges: string[] = [];
+  for (const gap of gapTopics) {
+    if (!m.gaps.some((g) => g.topicId === gap && !g.resolved)) {
+      m.gaps.push({
+        topicId: gap,
+        reason: `Ошибки в уроке «${lesson.title}» указывают на тему «${TOPIC_BY_ID[gap]?.title ?? gap}».`,
+        detectedAt: now.toISOString(),
+        resolved: false,
+      });
+      const change = insertMicroLesson(m, gap, now);
+      if (change) planChanges.push(change);
+    }
+  }
+  // Если тема пройдена — связанные пробелы закрываются.
+  if (passed) for (const g of m.gaps) if (g.topicId === lesson.topicId) g.resolved = true;
+
+  // Если провалено дважды подряд — добавить день повторения.
+  const last2 = p.attempts.slice(-2);
+  if (last2.length === 2 && last2.every((a) => a.total && a.correct / a.total < PASS_SCORE)) {
+    const change = insertReviewDay(m, lesson.topicId, now);
+    if (change) planChanges.push(change);
+  }
+
+  const stateAfter = masteryState(p, now);
+  log(m, `quiz:${lessonId}:${correct}/${total}`, now);
+  m.profile.updatedAt = now.toISOString();
+
+  return { correct, total, score, passed, wrong, newMisconceptions, gapTopics: [...gapTopics], needsAltExplanation, stateBefore, stateAfter, planChanges };
+}
+
+/* ─────────────── Ответы, объяснения, вопросы ─────────────── */
+
+export function recordAnswer(
+  m: Memory,
+  input: { lessonId: string; kind: LearnerAnswer['kind']; prompt: string; text: string; keyIdeasCovered?: number; keyIdeasTotal?: number },
+  now: Date = new Date(),
+): { redacted: string[] } {
+  const lesson = LESSON_BY_ID[input.lessonId];
+  const topicId = lesson?.topicId ?? (input.lessonId.startsWith('mission:') ? input.lessonId.slice(8) : undefined);
+  const { text, redacted } = sanitizeForStorage(input.text.trim(), m.consent.storeSensitive);
+  if (!text) return { redacted };
+  m.answers.push({ id: uid('ans'), date: now.toISOString(), ...input, text });
+  if (topicId) {
+    const p = ensureProgress(m, topicId);
+    touchTopic(m, topicId, now);
+    // Объяснение засчитывается, только если ученик отметил хотя бы половину ключевых идей и написал не отписку.
+    const meaningful = text.length >= 40 && (input.keyIdeasTotal ? (input.keyIdeasCovered ?? 0) >= Math.ceil(input.keyIdeasTotal / 2) : true);
+    if (input.kind === 'explanation' && meaningful) p.explanations++;
+    if (input.kind === 'task' && text.length >= 20) p.tasksDone++;
+  }
+  log(m, `answer:${input.kind}:${input.lessonId}`, now);
+  return { redacted };
+}
+
+export function recordQuestion(m: Memory, rawText: string, topicId?: string, now: Date = new Date()): { question?: LearnerQuestion; redacted: string[] } {
+  const { text, redacted } = sanitizeForStorage(rawText.trim(), m.consent.storeSensitive);
+  if (!text) return { redacted };
+  const q: LearnerQuestion = { id: uid('q'), text, askedAt: now.toISOString(), topicId, status: 'open' };
+  m.questions.push(q);
+  // Вопросы ученика формируют интересы.
+  if (topicId) {
+    const disc = TOPIC_BY_ID[topicId]?.discipline;
+    if (disc && !m.profile.interests.includes(disc)) m.profile.interests.push(disc);
+  }
+  log(m, `question:${topicId ?? 'free'}`, now);
+  return { question: q, redacted };
+}
+
+/* ─────────────── Карточки ─────────────── */
+
+export function ensureCards(m: Memory, lesson: Lesson, now: Date = new Date()) {
+  for (const c of lesson.cards) {
+    if (!m.cards[c.id]) {
+      m.cards[c.id] = { cardId: c.id, lessonId: lesson.id, ...newSrs(), due: new Date(now.getTime() + DAY_MS).toISOString() };
+    }
+  }
+}
+
+export function gradeCard(m: Memory, cardId: string, grade: Grade, now: Date = new Date()) {
+  const c = m.cards[cardId];
+  if (!c) return;
+  const next = schedule(c, grade, now);
+  m.cards[cardId] = { ...c, ...next };
+  const lesson = LESSON_BY_ID[c.lessonId];
+  if (lesson) touchTopic(m, lesson.topicId, now);
+  log(m, `card:${cardId}:${grade}`, now);
+}
+
+export function dueCards(m: Memory, now: Date = new Date()) {
+  return Object.values(m.cards)
+    .filter((c) => isDue(c, now))
+    .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''));
+}
+
+export function dueTopics(m: Memory, now: Date = new Date()): string[] {
+  return Object.values(m.progress)
+    .filter((p) => masteryState(p, now) === 'review')
+    .map((p) => p.topicId);
+}
+
+/* ─────────────── Адаптация программы ─────────────── */
+
+/** Ключ ответа на миссию: не зависит от номера дня (дни перенумеровываются при адаптации). */
+export const missionKey = (topicId: string) => `mission:${topicId}`;
+
+export function currentProgramDay(m: Memory, now: Date = new Date()): number {
+  if (!m.profile.programStart) return 1;
+  const start = new Date(m.profile.programStart);
+  start.setHours(0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return Math.max(1, Math.floor((today.getTime() - start.getTime()) / DAY_MS) + 1);
+}
+
+/** Первый день программы, который ещё не выполнен. */
+export function nextPlanDay(m: Memory, now: Date = new Date()): PlanDay | undefined {
+  return m.plan.find((d) => !isPlanDayDone(m, d, now));
+}
+
+export function isPlanDayDone(m: Memory, d: PlanDay, now: Date = new Date()): boolean {
+  if (d.kind === 'lesson' || d.kind === 'micro') {
+    const p = m.progress[d.topicIds[0]];
+    return !!p && p.attempts.length > 0;
+  }
+  if (d.kind === 'mission') {
+    return m.answers.some((a) => a.kind === 'task' && a.lessonId === missionKey(d.topicIds[0]));
+  }
+  // review / checkpoint: выполнено, если все темы дня не требуют повторения и хотя бы раз проверялись после начала программы.
+  const touched = d.topicIds.filter((id) => m.progress[id]);
+  if (!touched.length) return false;
+  return d.topicIds.every((id) => {
+    const s = masteryState(m.progress[id], now);
+    return s === 'mastered' || s === 'advanced';
+  });
+}
+
+function renumber(plan: PlanDay[]) {
+  plan.forEach((d, i) => (d.day = i + 1));
+}
+
+function insertAfterNext(m: Memory, day: PlanDay, now: Date) {
+  const next = nextPlanDay(m, now);
+  const idx = next ? m.plan.indexOf(next) : m.plan.length;
+  m.plan.splice(idx, 0, day);
+  renumber(m.plan);
+}
+
+export function insertMicroLesson(m: Memory, topicId: string, now: Date = new Date()): string | null {
+  const lesson = LESSON_BY_TOPIC[topicId];
+  if (!lesson) return null;
+  if (m.plan.some((d) => d.lessonId === lesson.id && !isPlanDayDone(m, d, now))) return null;
+  insertAfterNext(m, { day: 0, kind: 'micro', title: `Микроурок: ${lesson.title}`, topicIds: [topicId], lessonId: lesson.id, addedBy: 'adaptive' }, now);
+  const description = `Добавлен микроурок «${lesson.title}»: обнаружен пробел в фундаменте.`;
+  m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
+  return description;
+}
+
+export function insertReviewDay(m: Memory, topicId: string, now: Date = new Date()): string | null {
+  if (m.plan.some((d) => d.kind === 'review' && d.addedBy === 'adaptive' && d.topicIds.includes(topicId) && !isPlanDayDone(m, d, now))) return null;
+  const title = TOPIC_BY_ID[topicId]?.title ?? topicId;
+  insertAfterNext(m, { day: 0, kind: 'review', title: `Повторение другим способом: ${title}`, topicIds: [topicId], addedBy: 'adaptive' }, now);
+  const description = `Добавлен день повторения темы «${title}»: два теста подряд ниже 80%.`;
+  m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
+  return description;
+}
+
+export function moveDay(m: Memory, from: number, to: number, now: Date = new Date()) {
+  const [d] = m.plan.splice(from, 1);
+  if (!d) return;
+  m.plan.splice(to, 0, d);
+  renumber(m.plan);
+  m.planHistory.push({ date: now.toISOString(), description: `Ученик переместил «${d.title}» на день ${to + 1}.`, source: 'user' });
+}
+
+/* ─────────────── Рекомендации «что дальше» ─────────────── */
+
+export interface Recommendation {
+  kind: 'review-cards' | 'review-topic' | 'continue' | 'gap' | 'plan' | 'explore' | 'question';
+  title: string;
+  reason: string;
+  lessonId?: string;
+  topicId?: string;
+  planDay?: number;
+}
+
+export function recommend(m: Memory, now: Date = new Date()): Recommendation[] {
+  const recs: Recommendation[] = [];
+
+  const cards = dueCards(m, now);
+  if (cards.length) recs.push({ kind: 'review-cards', title: `Повторить ${cards.length} ${plural(cards.length, 'карточку', 'карточки', 'карточек')}`, reason: 'Интервальное повторение: сейчас лучший момент, чтобы закрепить, — до того как забудется.' });
+
+  for (const topicId of dueTopics(m, now).slice(0, 2)) {
+    const lesson = LESSON_BY_TOPIC[topicId];
+    recs.push({ kind: 'review-topic', title: `Проверить: ${TOPIC_BY_ID[topicId]?.title}`, reason: 'Подошёл срок отложенной проверки — она подтверждает долговременное понимание.', lessonId: lesson?.id, topicId });
+  }
+
+  const unfinished = Object.values(m.unfinished).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (unfinished && LESSON_BY_ID[unfinished.lessonId]) {
+    recs.push({ kind: 'continue', title: `Продолжить: ${LESSON_BY_ID[unfinished.lessonId].title}`, reason: 'Урок не завершён.', lessonId: unfinished.lessonId });
+  }
+
+  const gap = m.gaps.find((g) => !g.resolved);
+  if (gap) {
+    const lesson = LESSON_BY_TOPIC[gap.topicId];
+    recs.push({ kind: 'gap', title: `Закрыть пробел: ${TOPIC_BY_ID[gap.topicId]?.title}`, reason: gap.reason, lessonId: lesson?.id, topicId: gap.topicId });
+  }
+
+  const next = nextPlanDay(m, now);
+  if (next) recs.push({ kind: 'plan', title: `День ${next.day}: ${next.title}`, reason: 'Следующий шаг твоего маршрута на 30 дней.', lessonId: next.lessonId, topicId: next.topicIds[0], planDay: next.day });
+
+  const openQ = m.questions.find((q) => q.status === 'open');
+  if (openQ) recs.push({ kind: 'question', title: `Твой вопрос: «${truncate(openQ.text, 60)}»`, reason: 'Твои вопросы формируют следующие уроки.', topicId: openQ.topicId });
+
+  // Исследование по интересам: доступная тема из интересующей галактики.
+  const explore = TOPICS.find(
+    (t) => m.profile.interests.includes(t.discipline) && masteryState(m.progress[t.id], now) === 'unseen' && t.prerequisites.every((p) => ['mastered', 'advanced', 'review'].includes(masteryState(m.progress[p], now))),
+  );
+  if (explore) recs.push({ kind: 'explore', title: `Исследовать: ${explore.title}`, reason: 'Тема из твоей области интересов, для которой у тебя уже есть фундамент.', topicId: explore.id, lessonId: explore.lessonId });
+
+  // Без дублей: один урок — одна рекомендация (приоритет у более ранней).
+  const seen = new Set<string>();
+  return recs.filter((r) => {
+    if (!r.lessonId || r.kind === 'review-topic') return true;
+    if (seen.has(r.lessonId)) return false;
+    seen.add(r.lessonId);
+    return true;
+  });
+}
+
+/** Готовность темы: все предпосылки хотя бы начаты. */
+export function prerequisitesReady(m: Memory, topicId: string, now: Date = new Date()): { ready: boolean; missing: string[] } {
+  const t = TOPIC_BY_ID[topicId];
+  if (!t) return { ready: true, missing: [] };
+  const missing = t.prerequisites.filter((p) => !['mastered', 'advanced', 'review'].includes(masteryState(m.progress[p], now)));
+  return { ready: missing.length === 0, missing };
+}
+
+export function plural(n: number, one: string, few: string, many: string) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function truncate(s: string, n: number) {
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}

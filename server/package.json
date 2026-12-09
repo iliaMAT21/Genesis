@@ -1,0 +1,16 @@
+{
+  "name": "genesis-ai-adapter",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Серверный адаптер ИИ для GENESIS: хранит ключ API на сервере, проксирует запросы наставника к Claude.",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  }
+}

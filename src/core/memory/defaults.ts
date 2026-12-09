@@ -1,0 +1,41 @@
+import { MEMORY_SCHEMA_VERSION, type Memory } from './schema';
+import { initialPlan } from '../../content/program';
+
+export function createEmptyMemory(now: Date = new Date()): Memory {
+  const iso = now.toISOString();
+  return {
+    schemaVersion: MEMORY_SCHEMA_VERSION,
+    profile: {
+      interests: [],
+      preferredStyles: ['analogies', 'visual'],
+      preferredMode: 'standard',
+      onboarded: false,
+      createdAt: iso,
+      updatedAt: iso,
+    },
+    consent: {
+      storeName: false,
+      storeSensitive: false,
+      storeChat: true,
+      shareProfileWithAI: true,
+    },
+    settings: {
+      aiServerUrl: '',
+      aiAccessToken: '',
+      reduceMotion: false,
+      textSize: 'm',
+      guideSeen: false,
+    },
+    progress: {},
+    cards: {},
+    misconceptions: [],
+    gaps: [],
+    questions: [],
+    answers: [],
+    unfinished: {},
+    plan: initialPlan(),
+    planHistory: [{ date: iso, description: 'Создана исходная 30-дневная программа.', source: 'system' }],
+    chat: [],
+    log: [],
+  };
+}
