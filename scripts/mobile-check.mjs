@@ -81,6 +81,12 @@ await page.getByText('Так будет выглядеть текст урока
 await shot('13b-text-size');
 await goHash('#/lesson/knowledge?mode=quick');
 await shot('13c-lesson-large');
+await goHash('#/game');
+await shot('17-game');
+await goHash('#/blitz');
+await page.getByText('Старт').click();
+await page.waitForTimeout(500);
+await shot('18-blitz');
 await goHash('#/program');
 await shot('14-program');
 await goHash('#/lab/natural-selection');

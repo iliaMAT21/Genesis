@@ -57,7 +57,7 @@ export function Tutor() {
       pushMessage(msg);
     } catch (e) {
       const err = e instanceof Error ? e.message : String(e);
-      pushMessage({ id: uid('m'), role: 'tutor', text: `Не удалось связаться с ИИ-сервером: ${err}. Проверь адрес и токен в разделе «Память → ИИ-наставник». Вопрос сохранён.`, date: new Date().toISOString(), demo: true });
+      pushMessage({ id: uid('m'), role: 'tutor', text: `Не удалось связаться с ИИ-сервером: ${err}. Проверь адрес и токен в разделе «Профиль → ИИ-наставник». Вопрос сохранён.`, date: new Date().toISOString(), demo: true });
     } finally {
       setBusy(false);
     }
@@ -93,7 +93,7 @@ export function Tutor() {
           <p className="small dim" style={{ margin: '8px 0 0' }}>
             Сейчас ответы — это поиск по материалам уроков, а не искусственный интеллект. Чтобы подключить настоящего ИИ-наставника, запусти серверный адаптер и укажи его адрес в разделе{' '}
             <a href="#/me" onClick={(e) => (e.preventDefault(), go('me'))}>
-              «Память → ИИ-наставник»
+              «Профиль → ИИ-наставник»
             </a>
             .
           </p>

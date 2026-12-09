@@ -37,5 +37,6 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
     planHistory: [{ date: iso, description: 'Создана исходная 30-дневная программа.', source: 'system' }],
     chat: [],
     log: [],
+    game: { blitz: [], riddles: [], labs: [] },
   };
 }

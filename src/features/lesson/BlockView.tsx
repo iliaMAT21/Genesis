@@ -9,7 +9,7 @@ import { go } from '../../ui/router';
 export function ChoiceQuestionView({ q, onAnswer, answered }: { q: ChoiceQuestion; onAnswer: (chosen: number) => void; answered?: number }) {
   return (
     <div>
-      <h3 style={{ fontSize: 18, lineHeight: 1.35 }}>{q.prompt}</h3>
+      <h3 style={{ fontSize: 'calc(18px * var(--read, 1))', lineHeight: 1.35 }}>{q.prompt}</h3>
       {q.options.map((o, i) => {
         const cls = answered === undefined ? '' : i === q.correct ? 'correct' : i === answered ? 'wrong' : 'muted';
         return (

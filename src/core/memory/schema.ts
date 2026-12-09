@@ -170,6 +170,16 @@ export interface Memory {
   chat: ChatMessage[];
   /** Журнал коротких событий для анализа (последние 500). */
   log: { date: string; event: string }[];
+  /** Игровой слой: только для мотивации, на оценку понимания не влияет. */
+  game: GameState;
+}
+
+export interface GameState {
+  blitz: { date: string; score: number; total: number }[];
+  /** Ответы на «Загадку дня» (одна в день). */
+  riddles: { date: string; questionId: string; chosen: number; correct: boolean }[];
+  /** Запуски экспериментов. */
+  labs: { date: string; widget: string }[];
 }
 
 export type MasteryMap = Record<string, MasteryState>;

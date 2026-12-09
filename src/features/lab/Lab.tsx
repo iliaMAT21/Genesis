@@ -5,10 +5,24 @@ import { LESSON_BY_ID } from '../../content/lessons';
 import { go } from '../../ui/router';
 import { TopBar } from '../../ui/components';
 import { useMemory } from '../../ui/MemoryContext';
+import { useEffect } from 'react';
+import { dayKey } from '../../core/game';
 
 export function Lab({ widget }: { widget?: string }) {
   const { update } = useMemory();
   const def = widget ? WIDGETS[widget as WidgetId] : undefined;
+
+  // Для игрового слоя: отмечаем эксперимент, если ученик пробыл на нём хотя бы 10 секунд (раз в день на эксперимент).
+  useEffect(() => {
+    if (!def || !widget) return;
+    const t = setTimeout(() => {
+      update((m) => {
+        const today = dayKey(new Date());
+        if (!m.game.labs.some((l) => l.widget === widget && dayKey(l.date) === today)) m.game.labs.push({ date: new Date().toISOString(), widget });
+      });
+    }, 10_000);
+    return () => clearTimeout(t);
+  }, [widget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (def) {
     const lesson = LESSON_BY_ID[def.lessonId];

@@ -77,8 +77,8 @@ export function Profile() {
 
   return (
     <>
-      <div className="eyebrow">Долговременная память</div>
-      <h1>Память</h1>
+      <div className="eyebrow">Профиль и долговременная память</div>
+      <h1>Профиль</h1>
       <p className="dim small">Всё, что GENESIS знает о твоём обучении. Хранится только на этом устройстве. Любую запись можно изменить или удалить.</p>
 
       <div className="grid2">

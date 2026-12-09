@@ -40,16 +40,20 @@ async function completeOnboarding() {
 describe('интерфейс', () => {
   it('онбординг → главный экран с первым уроком маршрута', async () => {
     await completeOnboarding();
-    expect(await screen.findByText(/День 1: Что такое знания/, { selector: 'h3' })).toBeTruthy();
+    expect(await screen.findByText('Что такое знания?', { selector: 'h2' })).toBeTruthy();
     expect(screen.getByText(/День 1 из 30/)).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^.?(Сегодня|Карта|Лаборатория|Наставник|Память)$/ }).length).toBe(5);
-    expect(screen.getByText('План на сегодня')).toBeTruthy();
-    expect(screen.getByText(/Цель: глубоко в науку/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^.?(Сегодня|Карта|Игра|Наставник|Профиль)$/ }).length).toBe(5);
+    expect(screen.getByText('Урок дня')).toBeTruthy();
+    expect(screen.getByText(/Начать · 20 мин/)).toBeTruthy();
+    // Каждый день новое: загадка, факт и эксперимент.
+    expect(screen.getByText(/Загадка дня/)).toBeTruthy();
+    expect(screen.getByText(/Факт дня/)).toBeTruthy();
+    expect(screen.getByText(/Эксперимент дня/)).toBeTruthy();
   });
 
   it('объяснение: ключевые идеи видны только после своего текста', async () => {
     await completeOnboarding();
-    await screen.findByText(/День 1: Что такое знания/, { selector: 'h3' });
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
     act(() => {
       window.location.hash = '#/lesson/knowledge?mode=quick';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -68,7 +72,7 @@ describe('интерфейс', () => {
 
   it('урок: быстрый режим, проверка блокирует «Дальше» до ответа', async () => {
     await completeOnboarding();
-    await screen.findByText(/День 1: Что такое знания/, { selector: 'h3' });
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
     act(() => {
       window.location.hash = '#/lesson/knowledge?mode=quick';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -83,7 +87,7 @@ describe('интерфейс', () => {
 
   it('наставник в демо-режиме помечен как «не ИИ»', async () => {
     await completeOnboarding();
-    await screen.findByText(/День 1: Что такое знания/, { selector: 'h3' });
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
     act(() => {
       window.location.hash = '#/tutor';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -93,12 +97,28 @@ describe('интерфейс', () => {
 
   it('карта знаний показывает 12 галактик', async () => {
     await completeOnboarding();
-    await screen.findByText(/День 1: Что такое знания/, { selector: 'h3' });
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
     act(() => {
       window.location.hash = '#/map';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(await screen.findByText('Вселенная знаний')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /понимание \d+%/ })).toHaveLength(12);
+  });
+
+  it('игра: задания дня, блиц и награды', async () => {
+    await completeOnboarding();
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
+    act(() => {
+      window.location.hash = '#/game';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(await screen.findByText('Твой путь')).toBeTruthy();
+    expect(screen.getByText('Кадет')).toBeTruthy();
+    expect(screen.getByText('Пройди урок до проверки')).toBeTruthy();
+    expect(screen.getByText('Первый старт')).toBeTruthy();
+    fireEvent.click(screen.getByText('Играть'));
+    fireEvent.click(await screen.findByText('Старт'));
+    expect(await screen.findByText(/60 с/)).toBeTruthy();
   });
 });

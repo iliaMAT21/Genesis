@@ -13,6 +13,8 @@ import { Review } from './features/review/Review';
 import { Program } from './features/program/Program';
 import { Mission } from './features/program/Mission';
 import { Guide } from './features/guide/Guide';
+import { Game } from './features/game/Game';
+import { Blitz } from './features/game/Blitz';
 import { useEffect } from 'react';
 import { applyTextSize } from './core/personal';
 import type { LessonMode } from './core/types';
@@ -20,9 +22,9 @@ import type { LessonMode } from './core/types';
 const TABS = [
   { id: 'today', label: 'Сегодня', ico: '✦' },
   { id: 'map', label: 'Карта', ico: '◎' },
-  { id: 'lab', label: 'Лаборатория', ico: '⚗' },
+  { id: 'game', label: 'Игра', ico: '◆' },
   { id: 'tutor', label: 'Наставник', ico: '✧' },
-  { id: 'me', label: 'Память', ico: '◈' },
+  { id: 'me', label: 'Профиль', ico: '◈' },
 ] as const;
 
 const MODES: LessonMode[] = ['quick', 'break', 'standard', 'deep'];
@@ -75,6 +77,13 @@ export function App() {
     case 'program':
       screen = <Program />;
       break;
+    case 'game':
+      screen = <Game />;
+      break;
+    case 'blitz':
+      screen = <Blitz />;
+      showTabs = false;
+      break;
     case 'guide':
       screen = <Guide />;
       break;
@@ -86,7 +95,7 @@ export function App() {
       screen = <Today />;
   }
 
-  const activeTab = section === 'topic' ? 'map' : section === 'program' ? 'today' : section;
+  const activeTab = section === 'topic' ? 'map' : section === 'program' || section === 'lab' || section === 'guide' ? 'today' : section;
 
   return (
     <div className={`app ${reduce ? 'reduce-motion' : ''}`}>

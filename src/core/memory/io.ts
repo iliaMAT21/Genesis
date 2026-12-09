@@ -77,6 +77,11 @@ export function migrateMemory(raw: unknown): Memory {
     planHistory: arr(r.planHistory, base.planHistory),
     chat: arr(r.chat, base.chat),
     log: arr(r.log, base.log),
+    game: {
+      blitz: arr(isObj(r.game) ? (r.game as Record<string, unknown>).blitz : undefined, []),
+      riddles: arr(isObj(r.game) ? (r.game as Record<string, unknown>).riddles : undefined, []),
+      labs: arr(isObj(r.game) ? (r.game as Record<string, unknown>).labs : undefined, []),
+    },
   };
 
   // Нормализация прогресса: у каждой темы должны быть все поля.
