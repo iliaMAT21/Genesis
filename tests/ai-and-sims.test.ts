@@ -11,8 +11,8 @@ describe('демо-наставник (не ИИ)', () => {
   it('находит фрагмент урока и честно помечает ответ как демо', async () => {
     const r = await new DemoTutor().reply([{ id: '1', role: 'user', text: 'Как Эратосфен измерил окружность Земли?', date: '' }], null);
     expect(r.demo).toBe(true);
-    expect(r.text).toMatch(/Демо-режим \(это не ИИ\)/);
-    expect(r.lessonId).toBe('math');
+    expect(r.text).toMatch(/Локальный режим \(это не ИИ\)/);
+    expect(['math', 'geometry']).toContain(r.lessonId);
   });
 
   it('если ответа нет — признаёт это и не выдумывает', async () => {
@@ -26,10 +26,13 @@ describe('демо-наставник (не ИИ)', () => {
     expect(searchLessons('нейроны мозга')[0].lesson.id).toBe('brain');
   });
 
-  it('без адреса сервера — демо, с адресом — удалённый ИИ', () => {
+  it('без адреса сервера — локальный, с адресом и режимом ИИ — удалённый ИИ', () => {
     const m = createEmptyMemory();
     expect(createTutor(m.settings).kind).toBe('demo');
     m.settings.aiServerUrl = 'https://ai.example.com';
+    // Адрес сам по себе не включает ИИ: нужен явный выбор режима.
+    expect(createTutor(m.settings).kind).toBe('demo');
+    m.settings.mentorMode = 'ai';
     expect(createTutor(m.settings).kind).toBe('remote');
   });
 });
@@ -87,5 +90,65 @@ describe('симуляции лаборатории', () => {
     expect(contrast({ hue: 30, light: 32 })).toBe(0);
     expect(contrast({ hue: 210, light: 70 })).toBeGreaterThan(0.8);
     expect(nextGeneration([], 10)).toEqual([]);
+  });
+});
+
+/* ───────── 1.0: режимы ЛОКАЛЬНЫЙ / ИИ ───────── */
+import { aiAvailability, FallbackTutor, monthlyAiRequests, type TutorProvider } from '../src/core/ai/tutor';
+import { migrateMemory } from '../src/core/memory/io';
+import { recordQuiz } from '../src/core/learning/engine';
+import { LESSON_BY_ID as LESSONS } from '../src/content/lessons';
+
+describe('режимы наставника', () => {
+  const now = new Date('2026-12-09T10:00:00Z');
+
+  it('по умолчанию — локальный режим, ИИ только при выборе, адресе и неисчерпанном лимите', () => {
+    const m = createEmptyMemory(now);
+    expect(m.settings.mentorMode).toBe('local');
+    expect(createTutor(m.settings, [], now).kind).toBe('demo');
+    m.settings.mentorMode = 'ai';
+    expect(aiAvailability(m.settings, [], now).reason).toMatch(/адрес/);
+    m.settings.aiServerUrl = 'https://ai.example';
+    expect(createTutor(m.settings, [], now).kind).toBe('remote');
+    m.settings.aiMonthlyRequestLimit = 2;
+    const usage = [
+      { date: '2026-12-01T00:00:00Z', intent: 'chat', ok: true },
+      { date: '2026-12-02T00:00:00Z', intent: 'chat', ok: false },
+      { date: '2026-11-30T00:00:00Z', intent: 'chat', ok: true },
+    ];
+    expect(monthlyAiRequests(usage, now)).toBe(2);
+    expect(aiAvailability(m.settings, usage, now)).toMatchObject({ ai: false });
+    expect(createTutor(m.settings, usage, now).kind).toBe('demo');
+  });
+
+  it('при ошибке сервера — автоматический локальный ответ с пометкой «не ИИ»', async () => {
+    const broken: TutorProvider = { kind: 'remote', reply: async () => Promise.reject(new Error('HTTP 502')) };
+    const r = await new FallbackTutor(broken).reply([{ id: '1', role: 'user', text: 'Почему Луна не падает на Землю?', date: '' }], null);
+    expect(r.demo).toBe(true);
+    expect(r.fallbackReason).toBe('HTTP 502');
+    expect(r.text).toMatch(/локальном режиме/);
+    expect(r.text).toMatch(/не ИИ/);
+  });
+
+  it('старые настройки: если был указан сервер, остаётся режим ИИ', () => {
+    const old = JSON.parse(JSON.stringify(createEmptyMemory(now)));
+    delete old.settings.mentorMode;
+    old.settings.aiServerUrl = 'https://ai.example';
+    expect(migrateMemory(old).settings.mentorMode).toBe('ai');
+    old.settings.aiServerUrl = '';
+    expect(migrateMemory(old).settings.mentorMode).toBe('local');
+  });
+
+  it('ИИ получает минимальный срез памяти', () => {
+    const m = createEmptyMemory(now);
+    for (const id of ['knowledge', 'logic', 'math', 'motion', 'stars']) recordQuiz(m, id, 'standard', LESSONS[id].quiz.map((q) => ({ questionId: q.id, chosen: q.correct })), now);
+    for (let i = 0; i < 6; i++) m.questions.push({ id: `q${i}`, text: `вопрос ${i}`, askedAt: '', status: 'open' });
+    const full = buildTutorContext(m, { id: 'motion', title: 'Движение' }, now);
+    const min = buildTutorContext(m, { id: 'motion', title: 'Движение' }, now, { minimal: true });
+    expect(full.topics.length).toBe(5);
+    expect(min.topics.map((t) => t.id)).toContain('physics.motion');
+    expect(min.topics.map((t) => t.id)).not.toContain('astro.stars');
+    expect(min.recentQuestions).toHaveLength(3);
+    expect(JSON.stringify(min)).not.toMatch(/aiAccessToken|chat/);
   });
 });

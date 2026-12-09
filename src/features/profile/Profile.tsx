@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Packs } from './Packs';
+import { AiSettings } from './AiSettings';
 import { useMemory } from '../../ui/MemoryContext';
 import { DISCIPLINES, TOPIC_BY_ID } from '../../content/disciplines';
 import { LESSON_BY_ID } from '../../content/lessons';
-import { exportMemory, downloadJson, parseImport, ImportError } from '../../core/memory/io';
+import { parseImport, ImportError } from '../../core/memory/io';
+import { exportBackup } from '../../ui/backup';
 import { listBackups, restoreBackup } from '../../core/memory/db';
 import { createEmptyMemory } from '../../core/memory/defaults';
-import { checkServer } from '../../core/ai/tutor';
 import { masteryState, understandingScore, MASTERY_LABEL } from '../../core/learning/mastery';
 import { MODE_INFO, type DisciplineId, type LessonMode } from '../../core/types';
 import type { ExplanationStyle } from '../../core/memory/schema';
@@ -31,9 +33,6 @@ export function Profile() {
   const { memory, update, replace, toast } = useMemory();
   const now = new Date();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [serverUrl, setServerUrl] = useState(memory.settings.aiServerUrl);
-  const [token, setToken] = useState(memory.settings.aiAccessToken);
-  const [checking, setChecking] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [backups, setBackups] = useState<{ key: IDBValidKey; date: string; reason: string }[]>([]);
   const [includeChat, setIncludeChat] = useState(true);
@@ -50,20 +49,6 @@ export function Profile() {
     update((m) => {
       m.profile.interests = m.profile.interests.includes(id) ? m.profile.interests.filter((x) => x !== id) : [...m.profile.interests, id];
     });
-
-  const saveServer = async () => {
-    const url = serverUrl.trim();
-    if (url && !/^https?:\/\//.test(url)) return toast('Адрес должен начинаться с https://');
-    update((m) => {
-      m.settings.aiServerUrl = url;
-      m.settings.aiAccessToken = token.trim();
-    });
-    if (!url) return toast('Включён демо-режим.');
-    setChecking(true);
-    const res = await checkServer(url, token.trim());
-    setChecking(false);
-    toast(res.ok ? `ИИ-сервер подключён (${res.model}).` : `Сервер не отвечает: ${res.error}`);
-  };
 
   const onImport = async (file: File) => {
     try {
@@ -95,6 +80,11 @@ export function Profile() {
           </div>
         </div>
       </div>
+
+      <button className="card tap glow" onClick={() => go('knows')}>
+        <div style={{ fontWeight: 600 }}>Что GENESIS знает обо мне</div>
+        <div className="small dim">Подтверждено · наблюдения · предположения</div>
+      </button>
 
       <h2>Профиль ученика</h2>
       <Section title="Интересы" count={memory.profile.interests.length}>
@@ -279,16 +269,7 @@ export function Profile() {
       </Section>
 
       <h2>ИИ-наставник</h2>
-      <div className="card">
-        <p className="small dim" style={{ marginTop: 0 }}>
-          Укажи адрес своего серверного адаптера (папка server/ в проекте). Ключ API хранится только на сервере — никогда в приложении. Без сервера работает демо-режим.
-        </p>
-        <input type="url" placeholder="https://genesis-ai.example.com" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} autoCapitalize="off" autoCorrect="off" />
-        <input type="password" placeholder="Токен доступа к серверу (не ключ API)" value={token} onChange={(e) => setToken(e.target.value)} style={{ marginTop: 8 }} autoComplete="off" />
-        <button className="btn block" style={{ marginTop: 10 }} onClick={saveServer} disabled={checking}>
-          {checking ? 'Проверяю…' : serverUrl.trim() ? 'Сохранить и проверить' : 'Сохранить (демо-режим)'}
-        </button>
-      </div>
+      <AiSettings />
 
       <h2>Приватность</h2>
       <div className="card">
@@ -343,22 +324,26 @@ export function Profile() {
         </label>
       </div>
 
-      <h2>Экспорт и импорт</h2>
+      <h2>Резервная копия</h2>
       <div className="card">
+        <p className="small" style={{ marginTop: 0 }}>
+          Прогресс хранится только на этом iPhone. Если удалить приложение или очистить данные Safari, восстановить его можно <b>только из файла копии</b>. Сохраняй копию раз в неделю: «Сохранить копию» → «Сохранить в Файлы».
+        </p>
+        <p className="faint small">Последняя копия: {memory.settings.lastExportAt ? formatDateTime(memory.settings.lastExportAt) : 'ещё не сохранялась'}.</p>
         <label className="check">
           <input type="checkbox" checked={includeChat} onChange={(e) => setIncludeChat(e.target.checked)} />
           <span>Включить переписку с наставником</span>
         </label>
         <div className="stack">
-          <button className="btn block" onClick={() => downloadJson(`genesis-memory-${new Date().toISOString().slice(0, 10)}.json`, exportMemory(memory, { includeChat }))}>
-            ⇩ Экспорт памяти в JSON
+          <button className="btn block" onClick={() => exportBackup(memory, update, toast, includeChat)}>
+            ⇩ Сохранить копию (JSON)
           </button>
           <button className="btn block" onClick={() => fileRef.current?.click()}>
-            ⇧ Импорт из JSON
+            ⇧ Восстановить из файла
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
         </div>
-        <p className="faint small">Токен доступа к серверу в экспорт не попадает. Перед импортом текущая память сохраняется в резервную копию.</p>
+        <p className="faint small">В файле есть контрольная сумма: повреждённый файл не будет импортирован. Токен доступа к серверу в копию не попадает. Перед восстановлением текущая память сохраняется во внутренние копии ниже.</p>
         {backups.length > 0 && (
           <>
             <div className="small dim" style={{ marginTop: 8 }}>
@@ -382,6 +367,9 @@ export function Profile() {
           </>
         )}
       </div>
+
+      <h2>Пакеты знаний</h2>
+      <Packs />
 
       <h2>Удаление</h2>
       <div className="card">
@@ -411,7 +399,7 @@ export function Profile() {
         )}
       </div>
       <p className="faint small" style={{ textAlign: 'center', marginTop: 20 }}>
-        GENESIS v0.1 · {MASTERY_LABEL.mastered} = тест ≥ 80% + объяснение своими словами
+        GENESIS 1.0 · {MASTERY_LABEL.mastered} = тест ≥ 80% + объяснение своими словами
       </p>
     </>
   );

@@ -4,6 +4,7 @@ import { TOPIC_BY_ID, DISCIPLINE_BY_ID } from '../../content/disciplines';
 import { redactSensitive } from '../memory/privacy';
 import { dueTopics, nextPlanDay } from '../learning/engine';
 import { GOAL_BY_ID, LEVEL_BY_ID } from '../personal';
+import { LESSON_BY_ID } from '../../content/lessons';
 
 /**
  * Сводка профиля для ИИ-наставника. Отправляется на ВАШ сервер только при consent.shareProfileWithAI.
@@ -27,15 +28,29 @@ export interface TutorContext {
   currentLesson?: { id: string; title: string };
 }
 
-export function buildTutorContext(m: Memory, currentLesson?: { id: string; title: string }, now: Date = new Date()): TutorContext {
+/**
+ * minimal — только нужный срез: текущая тема с её предпосылками и связями, темы к повторению и слабые места.
+ * Без истории ответов, без переписки, без полного списка тем.
+ */
+export function buildTutorContext(m: Memory, currentLesson?: { id: string; title: string }, now: Date = new Date(), opts: { minimal?: boolean } = {}): TutorContext {
+  const lessonTopic = currentLesson ? LESSON_BY_ID[currentLesson.id]?.topicId : undefined;
+  const focus = new Set<string>();
+  if (lessonTopic) {
+    focus.add(lessonTopic);
+    for (const p of TOPIC_BY_ID[lessonTopic]?.prerequisites ?? []) focus.add(p);
+    for (const r of TOPIC_BY_ID[lessonTopic]?.related ?? []) focus.add(r);
+  }
+  for (const id of dueTopics(m, now)) focus.add(id);
+  for (const g of m.gaps) if (!g.resolved) focus.add(g.topicId);
   const topics = Object.values(m.progress)
+    .filter((p) => !opts.minimal || focus.has(p.topicId))
     .map((p) => ({
       id: p.topicId,
       title: TOPIC_BY_ID[p.topicId]?.title ?? p.topicId,
       state: MASTERY_LABEL[masteryState(p, now)],
       understanding: understandingScore(p, now),
     }))
-    .slice(0, 40);
+    .slice(0, opts.minimal ? 12 : 40);
 
   const clean = (s: string) => (m.consent.storeSensitive ? s : redactSensitive(s).text);
   const next = nextPlanDay(m, now);
@@ -51,7 +66,7 @@ export function buildTutorContext(m: Memory, currentLesson?: { id: string; title
     topics,
     openMisconceptions: m.misconceptions.filter((x) => !x.resolved).slice(-10).map((x) => x.text),
     gaps: m.gaps.filter((g) => !g.resolved).map((g) => TOPIC_BY_ID[g.topicId]?.title ?? g.topicId),
-    recentQuestions: m.questions.slice(-8).map((q) => clean(q.text)),
+    recentQuestions: m.questions.slice(opts.minimal ? -3 : -8).map((q) => clean(q.text)),
     dueForReview: dueTopics(m, now).map((id) => TOPIC_BY_ID[id]?.title ?? id),
     nextStep: next ? `День ${next.day}: ${next.title}` : undefined,
     currentLesson,

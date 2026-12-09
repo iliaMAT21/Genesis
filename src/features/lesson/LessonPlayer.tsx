@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { LESSON_BY_ID } from '../../content/lessons';
-import { MODE_INFO, type ChoiceQuestion, type LessonMode } from '../../core/types';
+import { MODE_INFO, CONTENT_STATUS_LABEL, type ChoiceQuestion, type LessonMode } from '../../core/types';
 import { useMemory } from '../../ui/MemoryContext';
 import { TopBar, Sheet } from '../../ui/components';
 import { go } from '../../ui/router';
 import { BlockView, ChoiceQuestionView } from './BlockView';
-import { recordQuiz, recordAnswer, recordQuestion, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
+import { recordQuiz, recordAnswer, recordQuestion, recordProblem, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
 import { QuizResult } from './QuizResult';
 
 interface Props {
@@ -60,6 +60,10 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
         <div style={{ fontSize: 44, marginTop: 8 }}>{lesson.glyph}</div>
         <h1>{lesson.title}</h1>
         <p className="dim">{lesson.subtitle}</p>
+        <span className={`status-badge ${lesson.status === 'verified' ? 'verified' : lesson.status === 'needs-fix' ? 'needs-fix' : ''}`}>
+          {CONTENT_STATUS_LABEL[lesson.status ?? 'unverified']}
+          {lesson.contentVersion ? ` · версия ${lesson.contentVersion}` : ''}
+        </span>
         {unfinished && (
           <button className="card tap glow" onClick={() => setMode(unfinished.mode)}>
             <div style={{ fontWeight: 600 }}>▶ Продолжить с места остановки</div>
@@ -177,6 +181,10 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
             );
             if (res.redacted.length) toast(`Скрыто перед сохранением: ${res.redacted.join(', ')}`);
             if (covered < Math.ceil(totalIdeas / 2)) toast('Сохранено. Попробуй позже раскрыть больше ключевых идей — тогда объяснение засчитается.');
+            setSavedBlocks((s) => ({ ...s, [step]: true }));
+          }}
+          onProblem={(id, correct, hints) => {
+            update((m) => recordProblem(m, lesson.topicId, id, correct, hints));
             setSavedBlocks((s) => ({ ...s, [step]: true }));
           }}
           onTask={(text) => {

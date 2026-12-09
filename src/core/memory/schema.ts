@@ -1,7 +1,7 @@
 import type { LessonMode, MasteryState, PlanDay } from '../types';
 
 /** Версия схемы памяти. Увеличивать при несовместимых изменениях и добавлять миграцию в migrate.ts. */
-export const MEMORY_SCHEMA_VERSION = 1;
+export const MEMORY_SCHEMA_VERSION = 2;
 
 export type ExplanationStyle = 'analogies' | 'visual' | 'story' | 'formal' | 'practical';
 
@@ -63,6 +63,17 @@ export interface TopicProgress {
   srs: SrsState;
   /** Сколько раз альтернативное объяснение понадобилось. */
   altExplanationsShown: number;
+  /** Задачи с числовым ответом: объективное доказательство применения. */
+  problems: ProblemAttempt[];
+  /** Междисциплинарные проекты, в которых тема применена (id дня проекта). */
+  synthesis: string[];
+}
+
+export interface ProblemAttempt {
+  id: string;
+  date: string;
+  correct: boolean;
+  hintsUsed: number;
 }
 
 export interface SrsState {
@@ -111,7 +122,9 @@ export interface LearnerAnswer {
   id: string;
   date: string;
   lessonId: string;
-  kind: 'explanation' | 'task';
+  kind: 'explanation' | 'task' | 'project' | 'hypothesis';
+  /** Свободный текст нельзя проверить локально: ответ ждёт проверки ИИ, пока ИИ не подключён. */
+  aiReview?: 'pending' | 'done';
   prompt: string;
   text: string;
   /** Самооценка по ключевым идеям: сколько из них ученик отметил как раскрытые. */
@@ -151,6 +164,14 @@ export interface Settings {
   textSize: TextSize;
   /** Экран «Как устроен GENESIS» уже показан. */
   guideSeen: boolean;
+  /** Когда последний раз сохранялась резервная копия в файл. */
+  lastExportAt?: string;
+  /** Режим наставника: local — без ИИ; ai — через ваш сервер, если он доступен. */
+  mentorMode: 'local' | 'ai';
+  /** Выбранная модель на сервере (из списка, который сервер разрешает). */
+  aiModel?: string;
+  /** Лимит запросов к ИИ в месяц (ограничение расходов на стороне приложения). */
+  aiMonthlyRequestLimit: number;
 }
 
 export interface Memory {
@@ -172,6 +193,52 @@ export interface Memory {
   log: { date: string; event: string }[];
   /** Игровой слой: только для мотивации, на оценку понимания не влияет. */
   game: GameState;
+  /** Выполненные дни программы: id дня → дата. */
+  planDone: Record<string, string>;
+  /** Версия шаблона программы, из которой построен plan. */
+  programVersion: number;
+  /** Собственные гипотезы ученика. */
+  hypotheses: Hypothesis[];
+  /** Статистика запросов к ИИ (без содержания). */
+  aiUsage: { date: string; intent: string; ok: boolean; inputTokens?: number; outputTokens?: number }[];
+  /** Установленные пакеты содержимого и их история (для отката). */
+  contentPacks: InstalledPack[];
+  /** Результаты итоговой диагностики (без влияния на освоение отдельных тем). */
+  diagnostics: DiagnosticResult[];
+}
+
+export interface DiagnosticResult {
+  date: string;
+  score: number;
+  total: number;
+  /** Темы, где был ошибочный ответ. */
+  weakTopics: string[];
+}
+
+export interface Hypothesis {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  statement: string;
+  /** Что должно случиться, чтобы гипотеза оказалась ошибочной. */
+  falsifier: string;
+  /** Как проверить. */
+  test: string;
+  evidenceFor: string[];
+  evidenceAgainst: string[];
+  status: 'open' | 'supported' | 'refuted' | 'revised';
+  topicId?: string;
+}
+
+export interface InstalledPack {
+  id: string;
+  title: string;
+  version: number;
+  installedAt: string;
+  enabled: boolean;
+  /** Предыдущие версии (для отката), не больше 5. */
+  history: { version: number; installedAt: string; json: string }[];
+  json: string;
 }
 
 export interface GameState {

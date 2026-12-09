@@ -85,14 +85,14 @@ describe('интерфейс', () => {
     expect(screen.getByText(/Модель была разумной/)).toBeTruthy();
   });
 
-  it('наставник в демо-режиме помечен как «не ИИ»', async () => {
+  it('наставник в локальном режиме помечен как «не ИИ»', async () => {
     await completeOnboarding();
     await screen.findByText('Что такое знания?', { selector: 'h2' });
     act(() => {
       window.location.hash = '#/tutor';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(await screen.findByText(/Демо-режим · не ИИ/)).toBeTruthy();
+    expect(await screen.findByText(/Локальный режим · не ИИ/)).toBeTruthy();
   });
 
   it('карта знаний показывает 12 галактик', async () => {

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Memory } from '../core/memory/schema';
-import { loadMemory, saveMemory, backupMemory } from '../core/memory/db';
+import { loadMemory, saveMemory, backupMemory, weeklySnapshot } from '../core/memory/db';
+import { loadInstalledPacks } from '../content/packs';
+import { rebalanceAfterBreak } from '../core/learning/engine';
 
 interface MemoryApi {
   memory: Memory;
@@ -23,9 +25,16 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     loadMemory()
-      .then((m) => {
+      .then((loaded) => {
+        // Пакеты знаний подключаются до первого показа, чтобы их уроки были доступны сразу.
+        loadInstalledPacks(loaded);
+        const m = structuredClone(loaded);
+        // Перерыв в занятиях: программа пересчитывается мягко (не больше одного дня повторения).
+        const changed = m.profile.onboarded ? rebalanceAfterBreak(m) : null;
         memRef.current = m;
         setMemory(m);
+        if (changed) saveMemory(m).catch(() => {});
+        weeklySnapshot(m).catch(() => {});
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
     // Просим браузер не удалять данные при нехватке места (iOS 17+ поддерживает persist для установленных PWA).

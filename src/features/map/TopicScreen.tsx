@@ -1,6 +1,7 @@
 import { TOPIC_BY_ID, DISCIPLINE_BY_ID, dependentsOf } from '../../content/disciplines';
 import { LESSON_BY_TOPIC } from '../../content/lessons';
-import { masteryState, understandingScore, MASTERY_LABEL } from '../../core/learning/mastery';
+import { masteryState, understandingScore, understandingLevel, CONFIDENCE_LABEL, MASTERY_LABEL } from '../../core/learning/mastery';
+import { CONTENT_STATUS_LABEL } from '../../core/types';
 import { prerequisitesReady } from '../../core/learning/engine';
 import { MODE_INFO, type LessonMode } from '../../core/types';
 import { useMemory } from '../../ui/MemoryContext';
@@ -25,6 +26,7 @@ export function TopicScreen({ topicId }: { topicId: string }) {
   const lesson = LESSON_BY_TOPIC[t.id];
   const prereq = prerequisitesReady(memory, t.id, now);
   const planDay = memory.plan.find((x) => x.topicIds[0] === t.id && x.kind === 'mission');
+  const lvl = understandingLevel(p);
 
   const askTutor = () => {
     sessionStorage.setItem('genesis-detour', JSON.stringify({ intent: 'chat', question: `Расскажи про тему «${t.title}»: что это, зачем и как связано с тем, что я уже изучил.` }));
@@ -35,7 +37,7 @@ export function TopicScreen({ topicId }: { topicId: string }) {
     <>
       <TopBar title={d.title} onBack={() => go(`map/${t.discipline}`)} />
       <div className="eyebrow" style={{ color: d.color }}>
-        {d.title} · уровень {t.level}
+        {d.title} · сложность {t.level} из 3
       </div>
       <h1>{t.title}</h1>
       <p className="dim">{t.summary}</p>
@@ -56,6 +58,47 @@ export function TopicScreen({ topicId }: { topicId: string }) {
           </div>
         </div>
       </div>
+
+      <div className="card">
+        <div className="row between">
+          <div style={{ fontWeight: 600 }}>
+            Уровень {lvl.level} из 5{lvl.level ? `: ${lvl.label}` : ''}
+          </div>
+          <span className="small faint">{CONFIDENCE_LABEL[lvl.confidence]}</span>
+        </div>
+        <div className="levels" aria-hidden>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <i key={i} className={i <= lvl.level ? 'on' : ''} />
+          ))}
+        </div>
+        {lvl.evidence.map((e, i) => (
+          <div key={i} className="small dim">
+            · {e}
+          </div>
+        ))}
+        <div className="small" style={{ marginTop: 8 }}>
+          <span className="faint">Следующий шаг:</span> {lvl.next}
+        </div>
+      </div>
+
+      {t.goals.length > 0 && (
+        <details className="card">
+          <summary style={{ fontWeight: 600 }}>Что ты сможешь после темы</summary>
+          {t.goals.map((g, i) => (
+            <div key={i} className="small dim" style={{ marginTop: 6 }}>
+              · {g}
+            </div>
+          ))}
+          {t.masteryCriteria && (
+            <div className="small faint" style={{ marginTop: 8 }}>
+              Критерии освоения: {t.masteryCriteria.join('; ')}.
+            </div>
+          )}
+          <div className="small faint" style={{ marginTop: 6 }}>
+            Статус содержимого: {CONTENT_STATUS_LABEL[t.status]} · версия {t.contentVersion}
+          </div>
+        </details>
+      )}
 
       {!prereq.ready && (
         <div className="card">

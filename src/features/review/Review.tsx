@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { dueCards, dueTopics, gradeCard, nextPlanDay } from '../../core/learning/engine';
+import { dueCards, dueTopics, gradeCard, nextPlanDay, DAILY_CARD_LIMIT } from '../../core/learning/engine';
 import type { Grade } from '../../core/learning/srs';
 import { LESSON_BY_ID, LESSON_BY_TOPIC } from '../../content/lessons';
 import { TOPIC_BY_ID } from '../../content/disciplines';
@@ -19,7 +19,7 @@ export function Review() {
   const { memory, update } = useMemory();
   const now = new Date();
   // Очередь фиксируется при открытии экрана, чтобы карточки не «прыгали» после оценки.
-  const queue = useMemo(() => dueCards(memory, now).map((c) => c.cardId), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const queue = useMemo(() => dueCards(memory, now).slice(0, DAILY_CARD_LIMIT).map((c) => c.cardId), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [idx, setIdx] = useState(0);
   const [shown, setShown] = useState(false);
 

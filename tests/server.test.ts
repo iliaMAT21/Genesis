@@ -9,7 +9,12 @@ delete process.env.ANTHROPIC_AUTH_TOKEN;
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — JS-модуль сервера без типов
 const mod = await import('../server/index.mjs');
-const { server, normalizeMessages } = mod as { server: import('node:http').Server; normalizeMessages: (m: unknown) => { role: string; content: string }[] };
+const { server, normalizeMessages, pickModel, ALLOWED_MODELS } = mod as {
+  server: import('node:http').Server;
+  normalizeMessages: (m: unknown) => { role: string; content: string }[];
+  pickModel: (m: unknown) => string;
+  ALLOWED_MODELS: string[];
+};
 
 let base = '';
 beforeAll(async () => {
@@ -30,6 +35,16 @@ describe('серверный адаптер ИИ', () => {
     expect(res.status).toBe(200);
     expect(data.ok).toBe(false);
     expect(data.model).toBe('claude-opus-5-5');
+    expect(data.models).toContain('claude-opus-5-5');
+    expect(data.usage).toMatchObject({ used: 0, cap: 300 });
+    expect(JSON.stringify(data)).not.toMatch(/sk-ant|test-token/);
+  });
+
+  it('модель выбирается только из разрешённого списка', () => {
+    expect(ALLOWED_MODELS).toEqual(['claude-opus-5-5']);
+    expect(pickModel('claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(pickModel('какая-то-дорогая-модель')).toBe('claude-opus-5-5');
+    expect(pickModel(undefined)).toBe('claude-opus-5-5');
   });
 
   it('tutor без ключа — 503 с понятным текстом', async () => {

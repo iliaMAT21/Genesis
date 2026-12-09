@@ -104,12 +104,27 @@ describe('30-дневная программа', () => {
     }
   });
 
-  it('приоритет — математика, физика, астрономия', () => {
+  it('приоритет — математика, физика, астрономия (≈35/25/15%)', () => {
     const plan = initialPlan();
-    const first = plan.slice(0, 5).flatMap((d) => d.topicIds.map((t) => TOPIC_BY_ID[t].discipline));
-    expect(first).toEqual(expect.arrayContaining(['math', 'physics', 'astro']));
-    const missions = plan.filter((d) => d.kind === 'mission').map((d) => TOPIC_BY_ID[d.topicIds[0]].discipline);
-    const priority = missions.filter((x) => ['math', 'physics', 'astro'].includes(x)).length;
-    expect(priority / missions.length).toBeGreaterThan(0.5);
+    const lessonDays = plan.filter((d) => d.kind === 'lesson' || d.kind === 'micro');
+    const share = (disc: string) => lessonDays.filter((d) => TOPIC_BY_ID[d.topicIds[0]].discipline === disc).length / lessonDays.length;
+    expect(share('math')).toBeGreaterThanOrEqual(0.3);
+    expect(share('physics')).toBeGreaterThanOrEqual(0.2);
+    expect(share('astro')).toBeGreaterThanOrEqual(0.12);
+    expect(share('math') + share('physics') + share('astro')).toBeGreaterThanOrEqual(0.65);
+  });
+
+  it('у каждого урочного дня есть полный офлайн-урок, у проектов — контрольная задача', () => {
+    const plan = initialPlan();
+    for (const d of plan) {
+      expect(d.id, `день ${d.day} без id`).toBeTruthy();
+      if (d.kind === 'lesson' || d.kind === 'micro') expect(LESSON_BY_ID[d.lessonId!], `день ${d.day}`).toBeDefined();
+      if (d.kind === 'project') {
+        expect(d.check, `проект ${d.id}`).toBeDefined();
+        expect(d.check!.tolerance).toBeGreaterThan(0);
+      }
+    }
+    expect(new Set(plan.map((d) => d.id)).size).toBe(plan.length);
+    expect(plan.at(-1)?.kind).toBe('checkpoint');
   });
 });

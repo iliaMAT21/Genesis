@@ -1,5 +1,5 @@
 import { MEMORY_SCHEMA_VERSION, type Memory } from './schema';
-import { initialPlan } from '../../content/program';
+import { initialPlan, PROGRAM_VERSION } from '../../content/program';
 
 export function createEmptyMemory(now: Date = new Date()): Memory {
   const iso = now.toISOString();
@@ -25,6 +25,8 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
       reduceMotion: false,
       textSize: 'm',
       guideSeen: false,
+      mentorMode: 'local',
+      aiMonthlyRequestLimit: 300,
     },
     progress: {},
     cards: {},
@@ -38,5 +40,11 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
     chat: [],
     log: [],
     game: { blitz: [], riddles: [], labs: [] },
+    planDone: {},
+    programVersion: PROGRAM_VERSION,
+    hypotheses: [],
+    aiUsage: [],
+    contentPacks: [],
+    diagnostics: [],
   };
 }

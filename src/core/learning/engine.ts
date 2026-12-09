@@ -29,6 +29,8 @@ export function ensureProgress(m: Memory, topicId: string): TopicProgress {
       deepDone: false,
       altExplanationsShown: 0,
       srs: newSrs(),
+      problems: [],
+      synthesis: [],
     };
   }
   return m.progress[topicId];
@@ -207,7 +209,8 @@ export function recordAnswer(
   const topicId = lesson?.topicId ?? (input.lessonId.startsWith('mission:') ? input.lessonId.slice(8) : undefined);
   const { text, redacted } = sanitizeForStorage(input.text.trim(), m.consent.storeSensitive);
   if (!text) return { redacted };
-  m.answers.push({ id: uid('ans'), date: now.toISOString(), ...input, text });
+  // Свободный текст сам по себе не доказывает понимание: помечаем «ждёт проверки ИИ» (если ИИ подключат).
+  m.answers.push({ id: uid('ans'), date: now.toISOString(), ...input, text, aiReview: 'pending' });
   if (topicId) {
     const p = ensureProgress(m, topicId);
     touchTopic(m, topicId, now);
@@ -286,6 +289,8 @@ export function nextPlanDay(m: Memory, now: Date = new Date()): PlanDay | undefi
 }
 
 export function isPlanDayDone(m: Memory, d: PlanDay, now: Date = new Date()): boolean {
+  if (m.planDone[d.id]) return true;
+  if (d.kind === 'project' || d.kind === 'research' || d.kind === 'checkpoint') return false;
   if (d.kind === 'lesson' || d.kind === 'micro') {
     const p = m.progress[d.topicIds[0]];
     return !!p && p.attempts.length > 0;
@@ -316,8 +321,21 @@ function insertAfterNext(m: Memory, day: PlanDay, now: Date) {
 export function insertMicroLesson(m: Memory, topicId: string, now: Date = new Date()): string | null {
   const lesson = LESSON_BY_TOPIC[topicId];
   if (!lesson) return null;
-  if (m.plan.some((d) => d.lessonId === lesson.id && !isPlanDayDone(m, d, now))) return null;
-  insertAfterNext(m, { day: 0, kind: 'micro', title: `Микроурок: ${lesson.title}`, topicIds: [topicId], lessonId: lesson.id, addedBy: 'adaptive' }, now);
+  const planned = m.plan.find((d) => d.lessonId === lesson.id && !isPlanDayDone(m, d, now));
+  if (planned) {
+    // Урок уже есть в плане позже — переносим его ближе, а не дублируем.
+    const next = nextPlanDay(m, now);
+    const target = next ? m.plan.indexOf(next) : 0;
+    const from = m.plan.indexOf(planned);
+    if (from <= target) return null;
+    m.plan.splice(from, 1);
+    m.plan.splice(target, 0, planned);
+    renumber(m.plan);
+    const description = `Урок «${lesson.title}» перенесён ближе: обнаружен пробел в фундаменте.`;
+    m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
+    return description;
+  }
+  insertAfterNext(m, { id: uid('micro'), day: 0, kind: 'micro', title: `Микроурок: ${lesson.title}`, topicIds: [topicId], lessonId: lesson.id, addedBy: 'adaptive' }, now);
   const description = `Добавлен микроурок «${lesson.title}»: обнаружен пробел в фундаменте.`;
   m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
   return description;
@@ -326,7 +344,7 @@ export function insertMicroLesson(m: Memory, topicId: string, now: Date = new Da
 export function insertReviewDay(m: Memory, topicId: string, now: Date = new Date()): string | null {
   if (m.plan.some((d) => d.kind === 'review' && d.addedBy === 'adaptive' && d.topicIds.includes(topicId) && !isPlanDayDone(m, d, now))) return null;
   const title = TOPIC_BY_ID[topicId]?.title ?? topicId;
-  insertAfterNext(m, { day: 0, kind: 'review', title: `Повторение другим способом: ${title}`, topicIds: [topicId], addedBy: 'adaptive' }, now);
+  insertAfterNext(m, { id: uid('review'), day: 0, kind: 'review', title: `Повторение другим способом: ${title}`, topicIds: [topicId], addedBy: 'adaptive' }, now);
   const description = `Добавлен день повторения темы «${title}»: два теста подряд ниже 80%.`;
   m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
   return description;
@@ -339,6 +357,70 @@ export function moveDay(m: Memory, from: number, to: number, now: Date = new Dat
   renumber(m.plan);
   m.planHistory.push({ date: now.toISOString(), description: `Ученик переместил «${d.title}» на день ${to + 1}.`, source: 'user' });
 }
+
+/** Отметить день программы выполненным (повторение, проект, исследование, диагностика). */
+export function completePlanDay(m: Memory, dayId: string, now: Date = new Date()) {
+  const d = m.plan.find((x) => x.id === dayId);
+  if (!d || m.planDone[dayId]) return;
+  m.planDone[dayId] = now.toISOString();
+  log(m, `plan-done:${dayId}`, now);
+}
+
+/** Задача с числовым ответом: объективная проверка. Возвращает, верен ли ответ. */
+export function checkNumeric(value: number, answer: number, tolerance: number): boolean {
+  return Number.isFinite(value) && Math.abs(value - answer) <= tolerance;
+}
+
+/** Разбор числа из ввода: «2,94», «2.94», «2 940», «3e9». */
+export function parseNumber(raw: string): number {
+  const s = raw.trim().replace(/\s+/g, '').replace(',', '.').replace('−', '-');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
+  return Number(s);
+}
+
+export function recordProblem(m: Memory, topicId: string, problemId: string, correct: boolean, hintsUsed: number, now: Date = new Date()) {
+  const p = ensureProgress(m, topicId);
+  touchTopic(m, topicId, now);
+  p.problems.push({ id: problemId, date: now.toISOString(), correct, hintsUsed });
+  if (p.problems.length > 100) p.problems.splice(0, p.problems.length - 100);
+  if (correct) p.tasksDone++;
+  log(m, `problem:${problemId}:${correct ? 1 : 0}`, now);
+}
+
+/** Проект недели: контрольная задача решена → темы проекта получают доказательство синтеза. */
+export function recordProjectCheck(m: Memory, dayId: string, correct: boolean, now: Date = new Date()) {
+  const d = m.plan.find((x) => x.id === dayId);
+  if (!d) return;
+  for (const t of d.topicIds) {
+    const p = ensureProgress(m, t);
+    if (correct && !p.synthesis.includes(dayId)) p.synthesis.push(dayId);
+  }
+  log(m, `project-check:${dayId}:${correct ? 1 : 0}`, now);
+}
+
+/**
+ * Пропуск дней не наказывается: программа идёт по выполненным шагам, а не по календарю.
+ * Если был перерыв от 2 дней и накопилось 3+ темы к повторению — перед новым материалом
+ * вставляется один день повторения (не больше одного за перерыв). Возвращает описание изменения.
+ */
+export function rebalanceAfterBreak(m: Memory, now: Date = new Date()): string | null {
+  const last = m.log.length ? new Date(m.log[m.log.length - 1].date) : null;
+  if (!last) return null;
+  const gapDays = Math.floor((now.getTime() - last.getTime()) / DAY_MS);
+  if (gapDays < 2) return null;
+  const due = dueTopics(m, now);
+  if (due.length < 3) return null;
+  const next = nextPlanDay(m, now);
+  if (next && next.kind === 'review') return null;
+  insertAfterNext(m, { id: uid('break'), day: 0, kind: 'review', title: 'Повторение после перерыва', topicIds: due.slice(0, 6), addedBy: 'adaptive' }, now);
+  const description = `Перерыв ${gapDays} дн.: перед новым материалом добавлен один день повторения (${due.length} тем к повторению). Новые темы не сдвигаются в один день.`;
+  m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
+  log(m, 'rebalance', now);
+  return description;
+}
+
+/** Сколько карточек показывать за раз: после перерыва повторения не обрушиваются лавиной. */
+export const DAILY_CARD_LIMIT = 20;
 
 /* ─────────────── Рекомендации «что дальше» ─────────────── */
 

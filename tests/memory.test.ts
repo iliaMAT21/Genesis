@@ -24,17 +24,17 @@ describe('IndexedDB', () => {
     expect(again.questions[0].text).toBe('Что такое время?');
   });
 
-  it('хранит не больше 5 резервных копий и восстанавливает их', async () => {
+  it('хранит не больше 8 резервных копий и восстанавливает их', async () => {
     const m = await loadMemory();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       m.questions = [{ id: `q${i}`, text: `v${i}`, askedAt: '', status: 'open' }];
       await backupMemory(m, `копия ${i}`);
     }
     const list = await listBackups();
-    expect(list).toHaveLength(5);
-    expect(list[0].reason).toBe('копия 6');
+    expect(list).toHaveLength(8);
+    expect(list[0].reason).toBe('копия 9');
     const restored = await restoreBackup(list[0].key);
-    expect(restored?.questions[0].text).toBe('v6');
+    expect(restored?.questions[0].text).toBe('v9');
   });
 });
 

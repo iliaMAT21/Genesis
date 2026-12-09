@@ -92,6 +92,43 @@ await shot('14-program');
 await goHash('#/lab/natural-selection');
 await shot('15-selection');
 
+// ── 1.0: задачи, дни-проекты, диагностика, мышление, настройки ИИ ──
+await goHash('#/lesson/motion?mode=deep');
+for (let i = 0; i < 20 && !(await page.getByLabel('Числовой ответ').isVisible().catch(() => false)); i++) {
+  if (await page.getByText('Выбери ответ').isVisible().catch(() => false)) await page.locator('button.option').first().click();
+  await page.getByText('Дальше').click();
+}
+await page.getByText(/Подсказка 1 из/).click();
+await page.getByLabel('Числовой ответ').fill('2,5');
+await page.getByRole('button', { name: 'Проверить' }).click();
+await shot('20-problem');
+await goHash('#/day/week1');
+await shot('21-project');
+await goHash('#/day/final');
+await shot('22-diagnostic');
+await page.getByText('Начать').click();
+await shot('22b-diagnostic-q');
+await goHash('#/topic/physics.motion');
+await shot('23-topic-levels');
+await goHash('#/ask');
+await page.getByLabel('Вопрос').fill('Почему спутник не падает на Землю?');
+await page.getByRole('button', { name: 'Найти' }).click();
+await shot('24-ask');
+await goHash('#/hypotheses');
+await page.getByLabel('Гипотеза').fill('Музыка всегда ускоряет мою работу');
+await shot('25-hypotheses');
+await goHash('#/report');
+await shot('26-report');
+await goHash('#/knows');
+await shot('27-knows');
+await goHash('#/me');
+await page.getByRole('button', { name: 'ИИ', exact: true }).click();
+await page.getByText('Мой лимит запросов в месяц').scrollIntoViewIfNeeded();
+await shot('28-ai-settings');
+await page.getByRole('button', { name: 'Отключить ИИ' }).click();
+await page.getByText('Подключить пакет из файла').scrollIntoViewIfNeeded();
+await shot('29-packs');
+
 // Офлайн: service worker должен отдать приложение без сети.
 await page.goto('http://localhost:4173/');
 await page.waitForFunction(() => navigator.serviceWorker?.controller !== null, null, { timeout: 10000 }).catch(() => {});

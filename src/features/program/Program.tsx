@@ -4,12 +4,13 @@ import type { PlanDay } from '../../core/types';
 import { go } from '../../ui/router';
 import { formatDateTime } from '../../ui/components';
 
-const KIND: Record<PlanDay['kind'], string> = { lesson: 'Урок', mission: 'Миссия', review: 'Повторение', checkpoint: 'Контрольная точка', micro: 'Микроурок' };
+const KIND: Record<PlanDay['kind'], string> = { lesson: 'Урок', mission: 'Миссия', review: 'Повторение', checkpoint: 'Контрольная точка', micro: 'Микроурок', project: 'Проект недели', research: 'Исследование' };
 
 export function openPlanDay(d: PlanDay) {
   if (d.lessonId) return go(`lesson/${d.lessonId}`);
-  if (d.kind === 'mission' || (d.kind === 'checkpoint' && d.mission)) return go(`mission/${d.topicIds[0]}`);
-  return go('review');
+  if (d.kind === 'mission' && d.topicIds[0]) return go(`mission/${d.topicIds[0]}`);
+  // Проект, исследование, повторение, диагностика — общий экран дня.
+  return go(`day/${d.id}`);
 }
 
 export function Program() {
@@ -33,7 +34,7 @@ export function Program() {
         const isDone = isPlanDayDone(memory, d, now);
         const isNext = d === next;
         return (
-          <div key={`${d.day}-${d.title}`} className={`card ${isNext ? 'glow' : ''}`} style={{ opacity: isDone ? 0.6 : 1, padding: 14 }}>
+          <div key={d.id} className={`card ${isNext ? 'glow' : ''}`} style={{ opacity: isDone ? 0.6 : 1, padding: 14 }}>
             <div className="row" style={{ alignItems: 'flex-start' }}>
               <div style={{ minWidth: 34, fontWeight: 700, color: isDone ? 'var(--green)' : isNext ? 'var(--violet)' : 'var(--text-faint)' }}>{isDone ? '✓' : d.day}</div>
               <button className="spacer" style={{ background: 'none', border: 'none', textAlign: 'left', padding: 0 }} onClick={() => openPlanDay(d)}>

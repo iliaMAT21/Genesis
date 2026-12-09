@@ -12,6 +12,11 @@ import { EIGHT_QUESTIONS, type EightKey, type Lesson } from '../types';
 export interface TutorReply {
   text: string;
   demo: boolean;
+  /** Модель, ответившая на запрос (только для ИИ). */
+  model?: string;
+  usage?: { inputTokens: number; outputTokens: number };
+  /** Почему ответ дан локально, хотя выбран режим ИИ (автоматический переход). */
+  fallbackReason?: string;
   /** Урок, на который ссылается ответ (для кнопки «открыть»). */
   lessonId?: string;
 }
@@ -28,7 +33,7 @@ export type TutorIntent = 'chat' | 'explain-differently' | 'check-understanding'
 
 export class RemoteTutor implements TutorProvider {
   readonly kind = 'remote' as const;
-  constructor(private settings: Pick<Settings, 'aiServerUrl' | 'aiAccessToken'>) {}
+  constructor(private settings: Pick<Settings, 'aiServerUrl' | 'aiAccessToken' | 'aiModel'>) {}
 
   async reply(history: ChatMessage[], context: TutorContext | null, intent: TutorIntent = 'chat'): Promise<TutorReply> {
     const url = this.settings.aiServerUrl.replace(/\/+$/, '') + '/api/tutor';
@@ -41,6 +46,7 @@ export class RemoteTutor implements TutorProvider {
       body: JSON.stringify({
         intent,
         context,
+        model: this.settings.aiModel || undefined,
         messages: history.slice(-20).map((m) => ({ role: m.role === 'tutor' ? 'assistant' : 'user', content: m.text })),
       }),
     });
@@ -53,19 +59,27 @@ export class RemoteTutor implements TutorProvider {
       }
       throw new Error(detail || `Сервер ИИ ответил ошибкой ${res.status}`);
     }
-    const data = (await res.json()) as { reply: string };
-    return { text: data.reply, demo: false };
+    const data = (await res.json()) as { reply: string; model?: string; usage?: { inputTokens: number; outputTokens: number } };
+    return { text: data.reply, demo: false, model: data.model, usage: data.usage };
   }
 }
 
-export async function checkServer(url: string, token: string): Promise<{ ok: boolean; model?: string; error?: string }> {
+export interface ServerStatus {
+  ok: boolean;
+  model?: string;
+  models?: string[];
+  usage?: { month: string; used: number; cap: number };
+  error?: string;
+}
+
+export async function checkServer(url: string, token: string): Promise<ServerStatus> {
   try {
     const res = await fetch(url.replace(/\/+$/, '') + '/api/health', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = await res.json();
-    return { ok: !!data.ok, model: data.model, error: data.ok ? undefined : data.error };
+    return { ok: !!data.ok, model: data.model, models: Array.isArray(data.models) ? data.models : data.model ? [data.model] : [], usage: data.usage, error: data.ok ? undefined : data.error };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -107,9 +121,11 @@ export function searchLessons(query: string, limit = 2): Snippet[] {
   index ??= buildIndex();
   const q = new Set(stems(query));
   if (!q.size) return [];
+  // Совпадения одного случайного слова мало: нужно покрыть хотя бы половину слов вопроса (короткий вопрос — целиком).
+  const need = q.size <= 2 ? q.size : Math.ceil(q.size / 2);
   return index
     .map((s) => ({ s, score: [...q].filter((w) => s.stems.has(w)).length }))
-    .filter((x) => x.score > 0)
+    .filter((x) => x.score >= need)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.s);
@@ -122,13 +138,13 @@ export class DemoTutor implements TutorProvider {
     const last = [...history].reverse().find((m) => m.role === 'user');
     const text = last?.text ?? '';
     const hits = searchLessons(text, 1);
-    const prefix = 'Демо-режим (это не ИИ): я ищу совпадения в материалах уроков и не понимаю вопрос по-настоящему.';
+    const prefix = 'Локальный режим (это не ИИ): я ищу совпадения в материалах уроков и не понимаю вопрос по-настоящему.';
 
     if (!hits.length) {
       const next = context?.nextStep ? `\n\nПока могу предложить следующий шаг маршрута — ${context.nextStep}.` : '';
       return {
         demo: true,
-        text: `${prefix}\n\nВ уроках я не нашёл ответа на этот вопрос. Я сохранил его в твою память: когда ты подключишь ИИ-сервер (Профиль → ИИ-наставник), настоящий наставник начнёт с него.${next}`,
+        text: `${prefix}\n\nВ уроках я не нашёл ответа на этот вопрос. Я сохранил его в твою память — найди его в разделе «Мой вопрос». Если подключишь ИИ-сервер (Профиль → ИИ-наставник), настоящий наставник сможет начать с него.${next}`,
       };
     }
     const hit = hits[0];
@@ -142,6 +158,45 @@ export class DemoTutor implements TutorProvider {
   }
 }
 
-export function createTutor(settings: Settings): TutorProvider {
-  return settings.aiServerUrl.trim() ? new RemoteTutor(settings) : new DemoTutor();
+/* ───────────────────────── Выбор режима ───────────────────────── */
+
+export type AiUsageEntry = { date: string; intent: string; ok: boolean; inputTokens?: number; outputTokens?: number };
+
+/** Запросы к ИИ в текущем календарном месяце. */
+export function monthlyAiRequests(usage: AiUsageEntry[], now: Date = new Date()): number {
+  const key = now.toISOString().slice(0, 7);
+  return usage.filter((u) => u.date.slice(0, 7) === key).length;
+}
+
+/** Можно ли сейчас обращаться к ИИ, и если нет — почему (тогда работает локальный режим). */
+export function aiAvailability(settings: Settings, usage: AiUsageEntry[], now: Date = new Date()): { ai: boolean; reason?: string } {
+  if (settings.mentorMode !== 'ai') return { ai: false, reason: 'Выбран локальный режим.' };
+  if (!settings.aiServerUrl.trim()) return { ai: false, reason: 'Не указан адрес ИИ-сервера.' };
+  const used = monthlyAiRequests(usage, now);
+  if (settings.aiMonthlyRequestLimit > 0 && used >= settings.aiMonthlyRequestLimit) return { ai: false, reason: `Достигнут твой месячный лимит: ${settings.aiMonthlyRequestLimit} запросов.` };
+  return { ai: true };
+}
+
+/**
+ * ИИ с автоматическим переходом в локальный режим: если сервер недоступен или вернул ошибку,
+ * отвечает локальный поиск, и ответ честно помечен как «не ИИ» с причиной.
+ */
+export class FallbackTutor implements TutorProvider {
+  readonly kind = 'remote' as const;
+  private local = new DemoTutor();
+  constructor(private remote: TutorProvider) {}
+
+  async reply(history: ChatMessage[], context: TutorContext | null, intent?: TutorIntent): Promise<TutorReply> {
+    try {
+      return await this.remote.reply(history, context, intent);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      const local = await this.local.reply(history, context);
+      return { ...local, fallbackReason: reason, text: `ИИ-сервер недоступен (${reason}), поэтому отвечаю в локальном режиме.\n\n${local.text}` };
+    }
+  }
+}
+
+export function createTutor(settings: Settings, usage: AiUsageEntry[] = [], now: Date = new Date()): TutorProvider {
+  return aiAvailability(settings, usage, now).ai ? new FallbackTutor(new RemoteTutor(settings)) : new DemoTutor();
 }

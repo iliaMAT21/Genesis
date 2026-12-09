@@ -5,7 +5,9 @@ import { recommend, currentProgramDay, dueCards, type Recommendation } from '../
 import { MODE_INFO, type LessonMode } from '../../core/types';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { openPlanDay } from '../program/Program';
-import { storageMode } from '../../core/memory/db';
+import { storageMode, readOnlyReason } from '../../core/memory/db';
+import { backupReminderDue } from '../../ui/share';
+import { exportBackup } from '../../ui/backup';
 import type { PlanDay } from '../../core/types';
 import { useState } from 'react';
 import { dailyPicks } from '../../core/daily';
@@ -49,7 +51,7 @@ export function openRecommendation(r: Recommendation, mode?: LessonMode) {
 }
 
 export function Today() {
-  const { memory, update } = useMemory();
+  const { memory, update, toast } = useMemory();
   currentPlan = memory.plan;
   const now = new Date();
   const recs = useMemo(() => recommend(memory, now), [memory]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,6 +96,15 @@ export function Today() {
       <button className="link-row" onClick={() => go('program')}>
         День {Math.min(day, 99)} из 30 · задания {quests.filter((q) => q.done).length} из 3 ›
       </button>
+      {readOnlyReason && <div className="banner danger">{readOnlyReason}</div>}
+      {!readOnlyReason && backupReminderDue(memory.settings.lastExportAt, Object.keys(memory.progress).length > 0) && (
+        <div className="banner warn">
+          <div>Резервной копии давно не было. Если удалить приложение с экрана «Домой», прогресс может пропасть.</div>
+          <button className="btn small" style={{ marginTop: 8 }} onClick={() => exportBackup(memory, update, toast, false)}>
+            Сохранить копию
+          </button>
+        </div>
+      )}
       {storageMode === 'session' && (
         <div className="card small" style={{ borderColor: 'var(--amber)' }}>
           Этот браузер не даёт сохранять данные: прогресс пропадёт после закрытия. Открой GENESIS в Safari или с экрана «Домой».
@@ -209,6 +220,22 @@ export function Today() {
       <button className="link-row center" style={{ marginTop: 8 }} onClick={() => go('lab')}>
         Все эксперименты ›
       </button>
+
+      <h2>Мышление</h2>
+      <div className="grid3">
+        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('ask')}>
+          <div style={{ fontSize: 22 }}>?</div>
+          <div className="small">Мой вопрос</div>
+        </button>
+        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('hypotheses')}>
+          <div style={{ fontSize: 22 }}>⚖</div>
+          <div className="small">Гипотезы</div>
+        </button>
+        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('report')}>
+          <div style={{ fontSize: 22 }}>▤</div>
+          <div className="small">Неделя</div>
+        </button>
+      </div>
     </>
   );
 }

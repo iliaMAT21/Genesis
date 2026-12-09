@@ -5,6 +5,7 @@ import { ClaimTag } from '../../ui/components';
 import { TOPIC_BY_ID } from '../../content/disciplines';
 import { WIDGETS } from '../lab/widgets';
 import { go } from '../../ui/router';
+import { ProblemView } from './ProblemView';
 
 export function ChoiceQuestionView({ q, onAnswer, answered }: { q: ChoiceQuestion; onAnswer: (chosen: number) => void; answered?: number }) {
   return (
@@ -38,10 +39,11 @@ interface Props {
   checkAnswer?: number;
   onExplain?: (text: string, covered: number, total: number) => void;
   onTask?: (text: string) => void;
+  onProblem?: (problemId: string, correct: boolean, hintsUsed: number) => void;
   saved?: boolean;
 }
 
-export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, saved }: Props) {
+export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onProblem, saved }: Props) {
   const [text, setText] = useState('');
   const [covered, setCovered] = useState<boolean[]>([]);
   const [compare, setCompare] = useState(false);
@@ -125,7 +127,15 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, save
           <h3 style={{ marginTop: 10, fontSize: 18, lineHeight: 1.35 }}>{block.prompt}</h3>
           <p className="faint small">Объяснение — самый сильный способ понять. Без него тема не считается освоенной.</p>
           {saved ? (
-            <div className="feedback good">Сохранено в память. Позже ты сможешь сравнить, как изменилось твоё понимание.</div>
+            <>
+              <div className="feedback good">Сохранено в память. Позже ты сможешь сравнить, как изменилось твоё понимание.</div>
+              {block.reference && (
+                <div className="card" style={{ marginTop: 10 }}>
+                  <div className="small faint">Эталонное объяснение — сравни со своим</div>
+                  <p style={{ margin: '6px 0 0' }}>{block.reference}</p>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Пиши как другу, простыми словами…" aria-label="Твоё объяснение" />
@@ -179,6 +189,20 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, save
             </>
           )}
         </div>
+      );
+    case 'problem':
+      return (
+        <ProblemView
+          title={block.title}
+          prompt={block.prompt}
+          answer={block.answer}
+          tolerance={block.tolerance}
+          unit={block.unit}
+          hints={block.hints}
+          solution={block.solution}
+          done={saved}
+          onResult={(correct, hints) => onProblem?.(block.id, correct, hints)}
+        />
       );
     case 'interpretations':
       return (

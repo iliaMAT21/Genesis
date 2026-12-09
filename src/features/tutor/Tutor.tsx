@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { createTutor, type TutorIntent } from '../../core/ai/tutor';
+import { createTutor, aiAvailability, type TutorIntent } from '../../core/ai/tutor';
 import { buildTutorContext } from '../../core/ai/context';
 import { recordQuestion, uid } from '../../core/learning/engine';
 import { sanitizeForStorage } from '../../core/memory/privacy';
@@ -17,7 +17,8 @@ interface Detour {
 
 export function Tutor() {
   const { memory, update, toast } = useMemory();
-  const tutor = useMemo(() => createTutor(memory.settings), [memory.settings]);
+  const tutor = useMemo(() => createTutor(memory.settings, memory.aiUsage), [memory.settings, memory.aiUsage]);
+  const availability = aiAvailability(memory.settings, memory.aiUsage);
   // Переписка показывается из памяти (если хранение разрешено) или из локального состояния сессии.
   const [sessionChat, setSessionChat] = useState<ChatMessage[]>([]);
   const chat = memory.consent.storeChat ? memory.chat : sessionChat;
@@ -51,8 +52,16 @@ export function Tutor() {
     setInput('');
     setBusy(true);
     try {
-      const context = memory.consent.shareProfileWithAI || tutor.kind === 'demo' ? buildTutorContext(memory, detour?.lessonId ? { id: detour.lessonId, title: LESSON_BY_ID[detour.lessonId]?.title ?? '' } : undefined) : null;
+      const lesson = detour?.lessonId ? { id: detour.lessonId, title: LESSON_BY_ID[detour.lessonId]?.title ?? '' } : undefined;
+      // ИИ получает только нужный срез памяти и только с согласия.
+      const context = memory.consent.shareProfileWithAI || tutor.kind === 'demo' ? buildTutorContext(memory, lesson, new Date(), { minimal: tutor.kind === 'remote' }) : null;
       const reply = await tutor.reply([...chat, userMsg], context, intent);
+      if (tutor.kind === 'remote') {
+        update((m) => {
+          m.aiUsage.push({ date: new Date().toISOString(), intent, ok: !reply.fallbackReason, inputTokens: reply.usage?.inputTokens, outputTokens: reply.usage?.outputTokens });
+          if (m.aiUsage.length > 2000) m.aiUsage.splice(0, m.aiUsage.length - 2000);
+        });
+      }
       const msg: ChatMessage = { id: uid('m'), role: 'tutor', text: reply.text, date: new Date().toISOString(), demo: reply.demo };
       pushMessage(msg);
     } catch (e) {
@@ -89,9 +98,9 @@ export function Tutor() {
       <h1 style={{ marginBottom: 4 }}>Спроси о чём угодно</h1>
       {tutor.kind === 'demo' ? (
         <div className="card" style={{ padding: 14 }}>
-          <span className="tag demo">Демо-режим · не ИИ</span>
+          <span className="tag demo">Локальный режим · не ИИ</span>
           <p className="small dim" style={{ margin: '8px 0 0' }}>
-            Сейчас ответы — это поиск по материалам уроков, а не искусственный интеллект. Чтобы подключить настоящего ИИ-наставника, запусти серверный адаптер и укажи его адрес в разделе{' '}
+            {availability.reason} Ответы — это поиск по материалам уроков на устройстве, а не искусственный интеллект. Обучение полностью работает и так. Подключить ИИ-наставника можно в разделе{' '}
             <a href="#/me" onClick={(e) => (e.preventDefault(), go('me'))}>
               «Профиль → ИИ-наставник»
             </a>
@@ -99,7 +108,7 @@ export function Tutor() {
           </p>
         </div>
       ) : (
-        <p className="small faint">ИИ-наставник подключён. {memory.consent.shareProfileWithAI ? 'Он получает сводку твоего прогресса.' : 'Сводка прогресса не передаётся (по твоему выбору).'}</p>
+        <p className="small faint">ИИ-наставник подключён. Если сервер не ответит, GENESIS сам перейдёт в локальный режим. {memory.consent.shareProfileWithAI ? 'Он получает сводку твоего прогресса.' : 'Сводка прогресса не передаётся (по твоему выбору).'}</p>
       )}
 
       <div className="chat" style={{ marginTop: 14 }}>
@@ -115,7 +124,7 @@ export function Tutor() {
         )}
         {chat.map((m) => (
           <div key={m.id} className={`bubble ${m.role}`}>
-            {m.role === 'tutor' && m.demo && <div className="tag demo" style={{ marginBottom: 6 }}>демо</div>}
+            {m.role === 'tutor' && m.demo && <div className="tag demo" style={{ marginBottom: 6 }}>не ИИ</div>}
             {m.role === 'tutor' && m.demo ? m.text.split('\n\n').slice(1).join('\n\n') || m.text : m.text}
           </div>
         ))}

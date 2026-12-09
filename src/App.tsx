@@ -11,6 +11,11 @@ import { Tutor } from './features/tutor/Tutor';
 import { Profile } from './features/profile/Profile';
 import { Review } from './features/review/Review';
 import { Program } from './features/program/Program';
+import { PlanDayScreen } from './features/plan/PlanDayScreen';
+import { Ask } from './features/insight/Ask';
+import { Hypotheses } from './features/insight/Hypotheses';
+import { WeeklyReport } from './features/insight/WeeklyReport';
+import { MemoryView } from './features/insight/MemoryView';
 import { Mission } from './features/program/Mission';
 import { Guide } from './features/guide/Guide';
 import { Game } from './features/game/Game';
@@ -87,6 +92,22 @@ export function App() {
     case 'guide':
       screen = <Guide />;
       break;
+    case 'ask':
+      screen = <Ask />;
+      break;
+    case 'hypotheses':
+      screen = <Hypotheses />;
+      break;
+    case 'report':
+      screen = <WeeklyReport />;
+      break;
+    case 'knows':
+      screen = <MemoryView />;
+      break;
+    case 'day':
+      screen = <PlanDayScreen dayId={param} />;
+      showTabs = false;
+      break;
     case 'mission':
       screen = <Mission topicId={param} />;
       showTabs = false;
@@ -95,7 +116,7 @@ export function App() {
       screen = <Today />;
   }
 
-  const activeTab = section === 'topic' ? 'map' : section === 'program' || section === 'lab' || section === 'guide' ? 'today' : section;
+  const activeTab = section === 'topic' ? 'map' : section === 'program' || section === 'lab' || section === 'guide' || section === 'ask' || section === 'hypotheses' || section === 'report' ? 'today' : section === 'knows' ? 'me' : section;
 
   return (
     <div className={`app ${reduce ? 'reduce-motion' : ''}`}>

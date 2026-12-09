@@ -49,7 +49,27 @@ export interface Topic {
   lessonId?: string;
   /** 1 — вводный уровень, 3 — продвинутый. */
   level: 1 | 2 | 3;
+  /** Связанные темы (не обязательные для понимания). */
+  related: string[];
+  /** Образовательные цели: что ученик сможет после темы. */
+  goals: string[];
+  /** Особые критерии освоения; если пусто — стандартные (см. LEARNING_METHOD.md). */
+  masteryCriteria?: string[];
+  contentVersion: number;
+  status: ContentStatus;
+  /** Из какого пакета содержания пришла тема ('core' — встроенный). */
+  pack?: string;
 }
+
+/** Состояние проверки образовательного материала. */
+export type ContentStatus = 'draft' | 'unverified' | 'verified' | 'needs-fix';
+
+export const CONTENT_STATUS_LABEL: Record<ContentStatus, string> = {
+  draft: 'Черновик',
+  unverified: 'Не проверено экспертом',
+  verified: 'Проверено',
+  'needs-fix': 'Требует исправления',
+};
 
 /* ───────────────────────── Уроки ───────────────────────── */
 
@@ -117,8 +137,10 @@ export type LessonBlock =
   | { type: 'analogy'; level: BlockLevel; text: string }
   | { type: 'widget'; level: BlockLevel; widget: WidgetId; caption: string }
   | { type: 'check'; level: BlockLevel; question: ChoiceQuestion }
-  | { type: 'explain'; level: BlockLevel; prompt: string; keyIdeas: string[] }
+  | { type: 'explain'; level: BlockLevel; prompt: string; keyIdeas: string[]; /** Эталонное объяснение: показывается после своего текста. */ reference?: string }
   | { type: 'task'; level: BlockLevel; title: string; prompt: string; hint?: string }
+  /** Задача с объективно проверяемым числовым ответом. Подсказки открываются по одной: от простой к подробной. */
+  | { type: 'problem'; level: BlockLevel; id: string; title: string; prompt: string; answer: number; tolerance: number; unit?: string; hints: string[]; solution: string }
   | { type: 'connections'; level: BlockLevel; links: { topicId: string; why: string }[] }
   | { type: 'interpretations'; level: BlockLevel; question: string; views: { name: string; text: string }[] };
 
@@ -142,6 +164,9 @@ export interface Lesson {
   quiz: ChoiceQuestion[];
   cards: ReviewCardDef[];
   sources: Source[];
+  contentVersion?: number;
+  status?: ContentStatus;
+  pack?: string;
 }
 
 /* ───────────────────────── Режимы ───────────────────────── */
@@ -157,9 +182,19 @@ export const MODE_INFO: Record<LessonMode, { title: string; short: string; minut
 
 /* ───────────────────────── 30-дневная программа ───────────────────────── */
 
-export type PlanDayKind = 'lesson' | 'mission' | 'review' | 'checkpoint' | 'micro';
+export type PlanDayKind = 'lesson' | 'mission' | 'review' | 'checkpoint' | 'micro' | 'project' | 'research';
+
+/** Объективно проверяемая часть проекта: числовой ответ. */
+export interface NumericCheck {
+  prompt: string;
+  answer: number;
+  tolerance: number;
+  unit?: string;
+}
 
 export interface PlanDay {
+  /** Постоянный id дня: не меняется при перестановках. */
+  id: string;
   day: number;
   kind: PlanDayKind;
   title: string;
@@ -167,6 +202,8 @@ export interface PlanDay {
   lessonId?: string;
   /** Для «миссий» — исследовательское задание с вопросами. */
   mission?: string;
+  /** Для проектов — контрольная задача с числовым ответом. */
+  check?: NumericCheck;
   /** Пометка, что день добавлен адаптивным движком. */
   addedBy?: 'adaptive' | 'user';
 }

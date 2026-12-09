@@ -1,5 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Memory } from './schema';
+import { MEMORY_SCHEMA_VERSION, type Memory } from './schema';
 import { createEmptyMemory } from './defaults';
 import { migrateMemory } from './io';
 
@@ -67,10 +67,49 @@ async function loadFromIdb(): Promise<Memory> {
     await d.put('memory', fresh, MAIN_KEY);
     return fresh;
   }
+  const fromVersion = typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 0;
+  if (fromVersion > MEMORY_SCHEMA_VERSION) {
+    // Открыта старая версия приложения (например, из кэша), а данные уже новее.
+    // Ничего не перезаписываем: иначе можно потерять поля, о которых старая версия не знает.
+    readOnlyReason = `Данные созданы более новой версией GENESIS (схема ${fromVersion}). Закрой и снова открой приложение, чтобы обновиться. До этого изменения не сохраняются.`;
+    return migrateMemory(raw);
+  }
+  if (fromVersion < MEMORY_SCHEMA_VERSION) {
+    // Перед миграцией схемы сохраняем исходный документ целиком: откат возможен из «Резервных копий».
+    await d.add('backups', { date: new Date().toISOString(), reason: `Перед обновлением схемы ${fromVersion} → ${MEMORY_SCHEMA_VERSION}`, memory: raw });
+    await trimBackups(d);
+    const migrated = migrateMemory(raw);
+    await d.put('memory', migrated, MAIN_KEY);
+    return migrated;
+  }
   return migrateMemory(raw);
 }
 
+/** Причина, по которой сохранение отключено (защита от перезаписи более новых данных). */
+export let readOnlyReason: string | null = null;
+
+const KEEP_BACKUPS = 8;
+async function trimBackups(d: IDBPDatabase) {
+  const keys = await d.getAllKeys('backups');
+  const excess = keys.length - KEEP_BACKUPS;
+  for (let i = 0; i < excess; i++) await d.delete('backups', keys[i]);
+}
+
+/** Еженедельный автоматический снимок внутри устройства (защищает от ошибок, но не от удаления приложения). */
+export async function weeklySnapshot(memory: Memory, now: Date = new Date()): Promise<boolean> {
+  if (storageMode !== 'indexeddb' || readOnlyReason) return false;
+  const d = await db();
+  const values: { date: string; reason: string }[] = await d.getAll('backups');
+  const lastWeekly = values.filter((v) => v.reason === 'Еженедельный снимок').map((v) => v.date).sort().pop();
+  if (lastWeekly && now.getTime() - new Date(lastWeekly).getTime() < 7 * 86_400_000) return false;
+  if (!Object.keys(memory.progress).length) return false;
+  await d.add('backups', { date: now.toISOString(), reason: 'Еженедельный снимок', memory });
+  await trimBackups(d);
+  return true;
+}
+
 export async function saveMemory(memory: Memory): Promise<void> {
+  if (readOnlyReason) return;
   if (storageMode === 'localstorage') return localStorage.setItem(LS_KEY, JSON.stringify(memory));
   if (storageMode === 'session') {
     sessionCopy = memory;
@@ -84,9 +123,7 @@ export async function backupMemory(memory: Memory, reason: string): Promise<void
   if (storageMode !== 'indexeddb') return;
   const d = await db();
   await d.add('backups', { date: new Date().toISOString(), reason, memory });
-  const keys = await d.getAllKeys('backups');
-  const excess = keys.length - 5;
-  for (let i = 0; i < excess; i++) await d.delete('backups', keys[i]);
+  await trimBackups(d);
 }
 
 export async function listBackups(): Promise<{ key: IDBValidKey; date: string; reason: string }[]> {
@@ -107,4 +144,5 @@ export async function restoreBackup(key: IDBValidKey): Promise<Memory | null> {
 export function __resetDbConnection() {
   dbPromise = null;
   storageMode = 'indexeddb';
+  readOnlyReason = null;
 }
