@@ -1,3 +1,4 @@
+import { forget } from '../../core/sync/merge';
 import { useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { TopBar, formatDate } from '../../ui/components';
@@ -111,7 +112,10 @@ function HypothesisCard({ h }: { h: Hypothesis }) {
             </option>
           ))}
         </select>
-        <button className="btn small ghost danger" aria-label="Удалить гипотезу" onClick={() => update((m) => void (m.hypotheses = m.hypotheses.filter((x) => x.id !== h.id)))}>
+        <button className="btn small ghost danger" aria-label="Удалить гипотезу" onClick={() => update((m) => {
+              m.hypotheses = m.hypotheses.filter((x) => x.id !== h.id);
+              forget(m, h.id);
+            })}>
           ✕
         </button>
       </div>

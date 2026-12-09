@@ -32,6 +32,86 @@ const TABS = [
   { id: 'me', label: 'Профиль', ico: '◈' },
 ] as const;
 
+/** Дополнительные разделы: на компьютере видны в боковом меню сразу. */
+const MORE = [
+  { id: 'program', label: 'Программа 30 дней' },
+  { id: 'review', label: 'Повторение' },
+  { id: 'lab', label: 'Лаборатория' },
+  { id: 'ask', label: 'Мой вопрос' },
+  { id: 'hypotheses', label: 'Гипотезы' },
+  { id: 'report', label: 'Отчёт за неделю' },
+  { id: 'knows', label: 'Что GENESIS знает обо мне' },
+  { id: 'guide', label: 'Как устроен GENESIS' },
+] as const;
+
+/** Боковое меню для широкого экрана (на телефоне скрыто, там нижние вкладки). */
+function Sidebar({ active, section }: { active: string; section: string }) {
+  return (
+    <nav className="sidebar" aria-label="Меню">
+      <button className="wordmark sidebar-brand" onClick={() => go('today')}>
+        GENESIS
+      </button>
+      {TABS.map((t) => (
+        <button key={t.id} className={`side-item ${active === t.id ? 'active' : ''}`} onClick={() => go(t.id)} aria-current={active === t.id ? 'page' : undefined}>
+          <span className="ico" aria-hidden="true">
+            {t.ico}
+          </span>
+          {t.label}
+        </button>
+      ))}
+      <div className="side-sep" />
+      {MORE.map((t) => (
+        <button key={t.id} className={`side-item small ${section === t.id ? 'active' : ''}`} onClick={() => go(t.id)}>
+          {t.label}
+        </button>
+      ))}
+      <SyncBadge />
+      <div className="side-hint">Клавиши в уроке: Enter или → — дальше, ← — назад, 1–4 — вариант ответа</div>
+    </nav>
+  );
+}
+
+function SyncBadge() {
+  const { memory, syncing } = useMemory();
+  const s = memory.settings.sync;
+  const on = s.provider === 'gist' && !!s.token;
+  return (
+    <button className="side-item small" onClick={() => go('me')} title="Синхронизация телефона и компьютера">
+      {!on ? '⇅ Синхронизация выключена' : syncing ? '⇅ Синхронизирую…' : s.lastError ? '⚠ Ошибка синхронизации' : `⇅ Синхронизировано ${s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''}`}
+    </button>
+  );
+}
+
+/** Клавиатура на компьютере: Enter/→ — главная кнопка внизу, ← — назад, 1–4 — вариант ответа. */
+function useKeyboardNav() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const click = (sel: string) => {
+        const b = document.querySelector<HTMLButtonElement>(sel);
+        if (b && !b.disabled) {
+          e.preventDefault();
+          b.click();
+        }
+      };
+      if (e.key === 'ArrowRight' || (e.key === 'Enter' && !(t && t.tagName === 'BUTTON'))) click('.bottom-bar .btn.primary');
+      else if (e.key === 'ArrowLeft') click('.bottom-bar [aria-label="Предыдущий шаг"]');
+      else if (/^[1-4]$/.test(e.key)) {
+        const opts = [...document.querySelectorAll<HTMLButtonElement>('main button.option:not(:disabled)')];
+        const b = opts[Number(e.key) - 1];
+        if (b && opts.length <= 6) {
+          e.preventDefault();
+          b.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 const MODES: LessonMode[] = ['quick', 'break', 'standard', 'deep'];
 
 export function App() {
@@ -39,6 +119,7 @@ export function App() {
   const route = useRoute();
   const reduce = memory.settings.reduceMotion;
   useEffect(() => applyTextSize(memory.settings.textSize), [memory.settings.textSize]);
+  useKeyboardNav();
 
   if (!memory.profile.onboarded) {
     return (
@@ -119,8 +200,9 @@ export function App() {
   const activeTab = section === 'topic' ? 'map' : section === 'program' || section === 'lab' || section === 'guide' || section === 'ask' || section === 'hypotheses' || section === 'report' ? 'today' : section === 'knows' ? 'me' : section;
 
   return (
-    <div className={`app ${reduce ? 'reduce-motion' : ''}`}>
+    <div className={`app with-side ${reduce ? 'reduce-motion' : ''}`}>
       <Starfield still={reduce} />
+      <Sidebar active={activeTab} section={section} />
       <main className={`screen ${showTabs ? '' : 'no-tabbar'}`} key={route.path.join('/')}>
         {screen}
       </main>

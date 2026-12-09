@@ -50,7 +50,7 @@ a { color: var(--cyan); }
   max-width: 560px;
   width: 100%;
   margin: 0 auto;
-  animation: fadeUp 0.45s var(--ease) both;
+  animation: fadeUp 0.45s var(--ease) backwards; /* backwards: после анимации у main нет transform, и fixed-панели считаются от окна */
 }
 .screen.no-tabbar { padding-bottom: calc(var(--safe-bottom) + 28px); }
 
@@ -302,3 +302,45 @@ button.tag { min-height: 34px; padding: 6px 12px; font-size: 13.5px; }
 .levels i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); }
 .levels i.on { background: linear-gradient(90deg, var(--violet), var(--cyan, #6be4ff)); }
 .center { text-align: center; }
+
+/* ── Компьютер: боковое меню вместо нижних вкладок, шире колонка, наведение мышью ── */
+.sidebar { display: none; }
+@media (min-width: 1000px) {
+  :root { --side-w: 256px; }
+  .sidebar {
+    display: flex; flex-direction: column; gap: 2px;
+    position: fixed; left: 0; top: 0; bottom: 0; width: var(--side-w); z-index: 25;
+    padding: 28px 16px 20px; overflow-y: auto;
+    background: rgba(7, 8, 24, 0.92); border-right: 1px solid var(--border);
+  }
+  .sidebar-brand { background-color: transparent; border: none; text-align: left; padding: 4px 12px 22px; font-size: 17px; cursor: pointer; }
+  .side-item { display: flex; align-items: center; gap: 12px; background: none; border: none; text-align: left; color: var(--text-dim); font-size: 15.5px; font-weight: 600; padding: 11px 12px; border-radius: 12px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+  .side-item.small { font-size: 14px; font-weight: 500; padding: 8px 12px; color: var(--text-faint); }
+  .side-item .ico { font-size: 19px; width: 22px; text-align: center; }
+  .side-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .side-item.active { background: rgba(124, 108, 255, 0.16); color: var(--text); }
+  .side-sep { height: 1px; background: var(--border); margin: 12px 8px; }
+  .side-hint { margin-top: auto; padding: 16px 12px 0; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
+
+  .app.with-side { padding-left: var(--side-w); }
+  .tabbar { display: none; }
+  .screen { max-width: 780px; padding: 40px 40px 60px; }
+  .screen.no-tabbar { padding-bottom: 120px; }
+  .bottom-bar { padding-bottom: 20px; }
+  .with-side .bottom-bar, .with-side .sheet { left: var(--side-w); }
+  .bottom-bar-inner, .sheet-inner { max-width: 700px; }
+  .with-side .toast { left: calc(50% + var(--side-w) / 2); }
+  h1 { font-size: 34px; }
+  .grid3 { gap: 12px; }
+}
+@media (min-width: 1400px) {
+  .screen { max-width: 900px; }
+}
+/* Наведение — только для мыши, на телефоне не мешает. */
+@media (hover: hover) and (pointer: fine) {
+  button, .tap, .option, .btn { cursor: pointer; }
+  .card.tap:hover, .option:not(:disabled):hover { border-color: var(--border-strong); background: rgba(124, 108, 255, 0.08); }
+  .btn:not(:disabled):hover { filter: brightness(1.12); }
+  .tab:hover { color: var(--text); }
+}
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }

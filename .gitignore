@@ -5,3 +5,4 @@ mobile-shots/
 *.log
 .env
 .env.*
+full-shots/

@@ -33,6 +33,7 @@ export function installPackFromJson(m: Memory, json: string, now: Date = new Dat
   }
   const errors = validatePack(pack);
   if (errors.length) return { errors };
+  delete m.tombstones[`pack:${pack.id}`];
   const existing = m.contentPacks.find((p) => p.id === pack.id);
   const text = JSON.stringify(pack);
   if (existing) {
@@ -75,5 +76,6 @@ export function deletePack(m: Memory, id: string, now: Date = new Date()) {
   if (!p) return;
   removePack(id);
   m.contentPacks = m.contentPacks.filter((x) => x.id !== id);
+  m.tombstones[`pack:${id}`] = now.toISOString();
   m.planHistory.push({ date: now.toISOString(), description: `Пакет «${p.title}» отключён и удалён (прогресс по его темам сохранён).`, source: 'user' });
 }

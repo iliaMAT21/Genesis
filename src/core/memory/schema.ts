@@ -1,7 +1,7 @@
 import type { LessonMode, MasteryState, PlanDay } from '../types';
 
 /** Версия схемы памяти. Увеличивать при несовместимых изменениях и добавлять миграцию в migrate.ts. */
-export const MEMORY_SCHEMA_VERSION = 2;
+export const MEMORY_SCHEMA_VERSION = 3;
 
 export type ExplanationStyle = 'analogies' | 'visual' | 'story' | 'formal' | 'practical';
 
@@ -172,6 +172,18 @@ export interface Settings {
   aiModel?: string;
   /** Лимит запросов к ИИ в месяц (ограничение расходов на стороне приложения). */
   aiMonthlyRequestLimit: number;
+  /** Синхронизация между устройствами (настройка конкретного устройства, в копию и в облако не уходит токен). */
+  sync: SyncSettings;
+}
+
+export interface SyncSettings {
+  provider: 'none' | 'gist';
+  /** Личный токен GitHub с правом gist — хранится только на этом устройстве. */
+  token: string;
+  /** id секретного gist с данными GENESIS. */
+  gistId?: string;
+  lastSyncAt?: string;
+  lastError?: string;
 }
 
 export interface Memory {
@@ -205,6 +217,10 @@ export interface Memory {
   contentPacks: InstalledPack[];
   /** Результаты итоговой диагностики (без влияния на освоение отдельных тем). */
   diagnostics: DiagnosticResult[];
+  /** Когда документ последний раз менялся (для синхронизации). */
+  updatedAt: string;
+  /** Удалённые записи: id → дата. Чтобы удалённое на одном устройстве не вернулось с другого. */
+  tombstones: Record<string, string>;
 }
 
 export interface DiagnosticResult {

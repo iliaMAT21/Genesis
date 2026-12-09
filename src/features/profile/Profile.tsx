@@ -1,5 +1,7 @@
+import { forget, mergeMemory } from '../../core/sync/merge';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Packs } from './Packs';
+import { SyncSettings } from './SyncSettings';
 import { AiSettings } from './AiSettings';
 import { useMemory } from '../../ui/MemoryContext';
 import { DISCIPLINES, TOPIC_BY_ID } from '../../content/disciplines';
@@ -33,6 +35,7 @@ export function Profile() {
   const { memory, update, replace, toast } = useMemory();
   const now = new Date();
   const fileRef = useRef<HTMLInputElement>(null);
+  const mergeRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [backups, setBackups] = useState<{ key: IDBValidKey; date: string; reason: string }[]>([]);
   const [includeChat, setIncludeChat] = useState(true);
@@ -49,6 +52,16 @@ export function Profile() {
     update((m) => {
       m.profile.interests = m.profile.interests.includes(id) ? m.profile.interests.filter((x) => x !== id) : [...m.profile.interests, id];
     });
+
+  const onMerge = async (file: File) => {
+    try {
+      const other = parseImport(await file.text());
+      await replace(mergeMemory(memory, other), 'Перед объединением с другим устройством');
+      toast('Объединено: прогресс с обоих устройств сохранён.');
+    } catch (e) {
+      toast(e instanceof ImportError ? e.message : 'Не удалось объединить файл.');
+    }
+  };
 
   const onImport = async (file: File) => {
     try {
@@ -188,7 +201,10 @@ export function Profile() {
                 {TOPIC_BY_ID[mc.topicId]?.title} · ×{mc.count} · {mc.resolved ? 'исправлено' : 'активно'}
               </div>
             </div>
-            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => void (m.misconceptions = m.misconceptions.filter((x) => x.id !== mc.id)))}>
+            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => {
+              m.misconceptions = m.misconceptions.filter((x) => x.id !== mc.id);
+              forget(m, `mc:${mc.topicId}|${mc.text}`);
+            })}>
               ✕
             </button>
           </div>
@@ -202,7 +218,10 @@ export function Profile() {
               <div>{TOPIC_BY_ID[g.topicId]?.title}</div>
               <div className="small faint">{g.reason}</div>
             </div>
-            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => void m.gaps.splice(i, 1))}>
+            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => {
+              m.gaps.splice(i, 1);
+              forget(m, `gap:${g.topicId}|${g.reason}`);
+            })}>
               ✕
             </button>
           </div>
@@ -223,7 +242,10 @@ export function Profile() {
                 ✓
               </button>
             )}
-            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => void (m.questions = m.questions.filter((x) => x.id !== q.id)))}>
+            <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => {
+              m.questions = m.questions.filter((x) => x.id !== q.id);
+              forget(m, q.id);
+            })}>
               ✕
             </button>
           </div>
@@ -236,7 +258,10 @@ export function Profile() {
               <span>
                 {a.kind === 'explanation' ? 'Объяснение' : 'Практика'} · {LESSON_BY_ID[a.lessonId]?.title ?? TOPIC_BY_ID[a.lessonId.replace('mission:', '')]?.title ?? a.lessonId}
               </span>
-              <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => void (m.answers = m.answers.filter((x) => x.id !== a.id)))}>
+              <button className="btn small ghost danger" aria-label="Удалить" onClick={() => update((m) => {
+                m.answers = m.answers.filter((x) => x.id !== a.id);
+                forget(m, a.id);
+              })}>
                 ✕
               </button>
             </div>
@@ -289,7 +314,10 @@ export function Profile() {
                 update((m) => {
                   m.consent[key] = e.target.checked;
                   if (key === 'storeName' && !e.target.checked) delete m.profile.name;
-                  if (key === 'storeChat' && !e.target.checked) m.chat = [];
+                  if (key === 'storeChat' && !e.target.checked) {
+                    for (const c of m.chat) forget(m, c.id);
+                    m.chat = [];
+                  }
                 })
               }
             />
@@ -324,6 +352,9 @@ export function Profile() {
         </label>
       </div>
 
+      <h2>Телефон и компьютер</h2>
+      <SyncSettings />
+
       <h2>Резервная копия</h2>
       <div className="card">
         <p className="small" style={{ marginTop: 0 }}>
@@ -342,6 +373,10 @@ export function Profile() {
             ⇧ Восстановить из файла
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+          <button className="btn block" onClick={() => mergeRef.current?.click()}>
+            ⇄ Объединить с копией другого устройства
+          </button>
+          <input ref={mergeRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onMerge(e.target.files[0])} />
         </div>
         <p className="faint small">В файле есть контрольная сумма: повреждённый файл не будет импортирован. Токен доступа к серверу в копию не попадает. Перед восстановлением текущая память сохраняется во внутренние копии ниже.</p>
         {backups.length > 0 && (

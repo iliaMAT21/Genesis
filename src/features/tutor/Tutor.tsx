@@ -1,3 +1,4 @@
+import { forget } from '../../core/sync/merge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { createTutor, aiAvailability, type TutorIntent } from '../../core/ai/tutor';
@@ -170,7 +171,10 @@ export function Tutor() {
           className="btn ghost small"
           style={{ marginTop: 10 }}
           onClick={() => {
-            if (memory.consent.storeChat) update((m) => void (m.chat = []));
+            if (memory.consent.storeChat) update((m) => {
+                for (const c of m.chat) forget(m, c.id);
+                m.chat = [];
+              });
             else setSessionChat([]);
           }}
         >

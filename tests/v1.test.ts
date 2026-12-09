@@ -162,7 +162,7 @@ describe('сохранность данных', () => {
     expect(m.schemaVersion).toBe(MEMORY_SCHEMA_VERSION);
     expect(m.questions[0].text).toBe('старый вопрос');
     const list = await listBackups();
-    expect(list[0].reason).toMatch(/Перед обновлением схемы 1 → 2/);
+    expect(list[0].reason).toMatch(/Перед обновлением схемы 1 → 3/);
   });
 
   it('данные новее приложения не перезаписываются (режим только чтения)', async () => {

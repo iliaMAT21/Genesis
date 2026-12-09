@@ -3,6 +3,8 @@ import type { Memory } from '../core/memory/schema';
 import { loadMemory, saveMemory, backupMemory, weeklySnapshot } from '../core/memory/db';
 import { loadInstalledPacks } from '../content/packs';
 import { rebalanceAfterBreak } from '../core/learning/engine';
+import { mergeMemory } from '../core/sync/merge';
+import { syncWithGist } from '../core/sync/gist';
 
 interface MemoryApi {
   memory: Memory;
@@ -11,6 +13,9 @@ interface MemoryApi {
   /** Полностью заменить память (импорт, восстановление) — с автоматическим снимком текущей. */
   replace: (next: Memory, reason: string) => Promise<void>;
   toast: (text: string) => void;
+  /** Синхронизировать с другими устройствами сейчас (если настроено). Возвращает текст ошибки или null. */
+  syncNow: () => Promise<string | null>;
+  syncing: boolean;
 }
 
 const Ctx = createContext<MemoryApi | null>(null);
@@ -51,6 +56,7 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
       if (!current) throw new Error('Память ещё не загружена');
       const draft = structuredClone(current);
       const result = fn(draft);
+      draft.updatedAt = new Date().toISOString();
       memRef.current = draft;
       setMemory(draft);
       persist(draft);
@@ -75,7 +81,70 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
     toastTimer.current = window.setTimeout(() => setToastText(null), 3200);
   }, []);
 
-  const api = useMemo(() => (memory ? { memory, update, replace, toast } : null), [memory, update, replace, toast]);
+  /* ── Синхронизация между устройствами ── */
+  const [syncing, setSyncing] = useState(false);
+  const syncBusy = useRef(false);
+  const commit = useCallback(
+    (m: Memory) => {
+      memRef.current = m;
+      setMemory(m);
+      persist(m);
+    },
+    [persist],
+  );
+  const syncNow = useCallback(async (): Promise<string | null> => {
+    const start = memRef.current;
+    const s = start?.settings.sync;
+    if (!start || !s || s.provider !== 'gist' || !s.token || syncBusy.current) return null;
+    syncBusy.current = true;
+    setSyncing(true);
+    try {
+      // Перед первым объединением — снимок на всякий случай.
+      if (!s.lastSyncAt) await backupMemory(start, 'Перед первой синхронизацией');
+      const res = await syncWithGist(
+        s.token,
+        s.gistId,
+        (remote) => (remote ? mergeMemory(memRef.current!, remote) : structuredClone(memRef.current!)),
+        (m) => m.consent.storeChat,
+      );
+      // Объединяем ещё раз с текущей памятью: вдруг что-то изменилось, пока шла загрузка.
+      const cur = memRef.current!;
+      const fin = mergeMemory(cur, res.merged);
+      fin.settings = { ...cur.settings, sync: { ...cur.settings.sync, gistId: res.gistId, lastSyncAt: new Date().toISOString(), lastError: undefined } };
+      loadInstalledPacks(fin);
+      commit(fin);
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const cur = memRef.current!;
+      commit({ ...cur, settings: { ...cur.settings, sync: { ...cur.settings.sync, lastError: msg } } });
+      return msg;
+    } finally {
+      syncBusy.current = false;
+      setSyncing(false);
+    }
+  }, [commit]);
+
+  // Автоматически: при открытии, при возвращении в приложение и через 15 секунд после изменений.
+  const configured = !!memory && memory.settings.sync.provider === 'gist' && !!memory.settings.sync.token;
+  const updatedAt = memory?.updatedAt;
+  useEffect(() => {
+    if (!configured) return;
+    const onVis = () => document.visibilityState === 'visible' && void syncNow();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [configured, syncNow]);
+  useEffect(() => {
+    if (configured) void syncNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configured]);
+  useEffect(() => {
+    if (!configured || !updatedAt) return;
+    const t = window.setTimeout(() => void syncNow(), 15_000);
+    return () => window.clearTimeout(t);
+  }, [configured, updatedAt, syncNow]);
+
+  const api = useMemo(() => (memory ? { memory, update, replace, toast, syncNow, syncing } : null), [memory, update, replace, toast, syncNow, syncing]);
 
   if (error) {
     return (

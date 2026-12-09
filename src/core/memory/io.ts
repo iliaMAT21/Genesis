@@ -35,6 +35,7 @@ export function exportMemory(memory: Memory, opts: { includeChat?: boolean } = {
   const copy: Memory = structuredClone(memory);
   // Токен доступа к серверу — это секрет, в экспорт не попадает.
   copy.settings.aiAccessToken = '';
+  copy.settings.sync = { ...copy.settings.sync, token: '' };
   if (opts.includeChat === false) copy.chat = [];
   return {
     app: 'GENESIS',
@@ -107,6 +108,8 @@ export function migrateMemory(raw: unknown): Memory {
     aiUsage: arr(r.aiUsage, []),
     contentPacks: arr(r.contentPacks, []),
     diagnostics: arr(r.diagnostics, []),
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date(0).toISOString(),
+    tombstones: rec(r.tombstones, {}),
     game: {
       blitz: arr(isObj(r.game) ? (r.game as Record<string, unknown>).blitz : undefined, []),
       riddles: arr(isObj(r.game) ? (r.game as Record<string, unknown>).riddles : undefined, []),
@@ -140,6 +143,7 @@ export function migrateMemory(raw: unknown): Memory {
   }
   // До 1.0 режима не было: ИИ работал, если указан адрес сервера. Сохраняем это поведение.
   if (!(isObj(r.settings) && 'mentorMode' in r.settings)) memory.settings.mentorMode = memory.settings.aiServerUrl.trim() ? 'ai' : 'local';
+  memory.settings.sync = { ...base.settings.sync, ...(isObj(memory.settings.sync) ? memory.settings.sync : {}) };
   // Устаревшая настройка озвучки (до 0.1.1) больше не используется.
   delete (memory.settings as unknown as Record<string, unknown>).voiceRate;
   // Если имя хранить запрещено — удаляем его даже из импортированных данных.

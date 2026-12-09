@@ -3,7 +3,7 @@
 Персональное образовательное PWA для iPhone. Пользователь пишет по-русски — интерфейс, контент, документация и комментарии в коде на русском.
 
 ## Команды
-- `npm run dev` — разработка; `npm test` — vitest (109 тестов); `npm run typecheck`; `npm run build`.
+- `npm run dev` — разработка; `npm test` — vitest (118 тестов); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
 - `npm run check:mobile` — Playwright на экране 393×852 @3x: скриншоты в `mobile-shots/`, ошибки консоли, горизонтальный скролл, кнопки < 30px, офлайн. Нужен Chrome (`CHROME_PATH`).
 - `npm run icons` — PNG-иконки из `public/icons/icon.svg`.
 - Сервер ИИ: `cd server && npm install && node index.mjs` (env — `server/.env.example`).
@@ -15,7 +15,8 @@
 - Блоки урока имеют `level`: core (5 мин) / standard (10–20 мин) / deep (60 мин) — `MODE_INFO` в `core/types.ts`.
 - Вопросы теста: у неверных вариантов `misconception` (идёт в память), у вопроса `gapTopic` → микроурок (должен существовать урок с этим `topicId`).
 - Память — один документ в IndexedDB (`core/memory/db.ts`); схема `core/memory/schema.ts`. Меняя схему, увеличить `MEMORY_SCHEMA_VERSION` и дописать `migrateMemory`.
-- Маршруты — hash (`ui/router.ts`).
+- Маршруты — hash (`ui/router.ts`). На ширине ≥1000px — боковое меню (`Sidebar` в App.tsx), нижние вкладки скрыты.
+- Синхронизация: `core/sync/merge.ts` (объединение без потерь, tombstones — удаляя запись, вызывать `forget`), `core/sync/gist.ts` (секретный gist), оркестрация в `ui/MemoryContext.tsx`.
 - Service worker — `src/sw-template.js`, список файлов подставляет плагин в `vite.config.ts`.
 
 ## Правила проекта

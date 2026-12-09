@@ -1,3 +1,4 @@
+import { forget } from '../../core/sync/merge';
 import type { DisciplineId } from '../../core/types';
 import { useMemory } from '../../ui/MemoryContext';
 import { TopBar, formatDate } from '../../ui/components';
@@ -78,7 +79,10 @@ export function MemoryView() {
             Возможный пробел: {TOPIC_BY_ID[g.topicId]?.title}
             <div className="faint">{g.reason}</div>
           </div>
-          <button className="btn small ghost" aria-label="Не согласен — убрать" onClick={() => update((m) => void (m.gaps = m.gaps.filter((x) => !(x.topicId === g.topicId && x.reason === g.reason))))}>
+          <button className="btn small ghost" aria-label="Не согласен — убрать" onClick={() => update((m) => {
+              m.gaps = m.gaps.filter((x) => !(x.topicId === g.topicId && x.reason === g.reason));
+              forget(m, `gap:${g.topicId}|${g.reason}`);
+            })}>
             ✕
           </button>
         </div>

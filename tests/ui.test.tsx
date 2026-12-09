@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import { App } from '../src/App';
 import { MemoryProvider } from '../src/ui/MemoryContext';
@@ -42,7 +42,9 @@ describe('интерфейс', () => {
     await completeOnboarding();
     expect(await screen.findByText('Что такое знания?', { selector: 'h2' })).toBeTruthy();
     expect(screen.getByText(/День 1 из 30/)).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^.?(Сегодня|Карта|Игра|Наставник|Профиль)$/ }).length).toBe(5);
+    expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getAllByRole('button', { name: /^.?(Сегодня|Карта|Игра|Наставник|Профиль)$/ }).length).toBe(5);
+    // На компьютере те же разделы есть в боковом меню (на телефоне оно скрыто стилями).
+    expect(within(screen.getByRole('navigation', { name: 'Меню' })).getByRole('button', { name: /Мой вопрос/ })).toBeTruthy();
     expect(screen.getByText('Урок дня')).toBeTruthy();
     expect(screen.getByText(/Начать · 20 мин/)).toBeTruthy();
     // Каждый день новое: загадка, факт и эксперимент.

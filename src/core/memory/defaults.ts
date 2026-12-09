@@ -27,6 +27,7 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
       guideSeen: false,
       mentorMode: 'local',
       aiMonthlyRequestLimit: 300,
+      sync: { provider: 'none', token: '' },
     },
     progress: {},
     cards: {},
@@ -46,5 +47,7 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
     aiUsage: [],
     contentPacks: [],
     diagnostics: [],
+    updatedAt: now.toISOString(),
+    tombstones: {},
   };
 }
