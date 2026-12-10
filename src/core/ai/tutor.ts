@@ -39,6 +39,8 @@ export class RemoteTutor implements TutorProvider {
     const url = this.settings.aiServerUrl.replace(/\/+$/, '') + '/api/tutor';
     const res = await fetch(url, {
       method: 'POST',
+      // Бесплатный хостинг «засыпает»: первый запрос после паузы может идти около минуты.
+      signal: timeoutSignal(TUTOR_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         ...(this.settings.aiAccessToken ? { Authorization: `Bearer ${this.settings.aiAccessToken}` } : {}),
@@ -68,13 +70,28 @@ export interface ServerStatus {
   ok: boolean;
   model?: string;
   models?: string[];
-  usage?: { month: string; used: number; cap: number };
+  /** spentUsd/budgetUsd — оценка расходов сервера за месяц и его бюджет (0 — без бюджета). */
+  usage?: { month: string; used: number; cap: number; spentUsd?: number; budgetUsd?: number };
   error?: string;
+}
+
+const TUTOR_TIMEOUT_MS = 150_000;
+const HEALTH_TIMEOUT_MS = 90_000;
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined;
+}
+
+/** Разбудить «уснувший» сервер заранее (без ожидания результата), чтобы первый вопрос не ждал минуту. */
+export function wakeServer(url: string): void {
+  if (!/^https?:\/\//.test(url.trim())) return;
+  fetch(url.trim().replace(/\/+$/, '') + '/healthz', { signal: timeoutSignal(HEALTH_TIMEOUT_MS) }).catch(() => undefined);
 }
 
 export async function checkServer(url: string, token: string): Promise<ServerStatus> {
   try {
     const res = await fetch(url.replace(/\/+$/, '') + '/api/health', {
+      signal: timeoutSignal(HEALTH_TIMEOUT_MS),
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
@@ -190,9 +207,11 @@ export class FallbackTutor implements TutorProvider {
     try {
       return await this.remote.reply(history, context, intent);
     } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'сервер не ответил вовремя' : e instanceof Error ? e.message : String(e);
       const local = await this.local.reply(history, context);
-      return { ...local, fallbackReason: reason, text: `ИИ-сервер недоступен (${reason}), поэтому отвечаю в локальном режиме.\n\n${local.text}` };
+      // Причина перехода остаётся видимой; служебная строка локального режима заменяется ею.
+      const body = local.text.split('\n\n').slice(1).join('\n\n') || local.text;
+      return { ...local, fallbackReason: reason, text: `ИИ-сервер недоступен (${reason}), поэтому отвечаю в локальном режиме (это не ИИ).\n\n${body}` };
     }
   }
 }

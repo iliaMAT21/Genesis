@@ -3,14 +3,18 @@ import type { AddressInfo } from 'node:net';
 
 // Сервер читает переменные окружения при импорте.
 process.env.GENESIS_ACCESS_TOKEN = 'test-token';
+process.env.GENESIS_USAGE_FILE = `${process.env.TMPDIR || '/tmp'}/genesis-usage-test-${process.pid}.json`;
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — JS-модуль сервера без типов
 const mod = await import('../server/index.mjs');
-const { server, normalizeMessages, pickModel, ALLOWED_MODELS } = mod as {
+const { server, normalizeMessages, pickModel, ALLOWED_MODELS, estimateCostUsd, limitReason, _setSpentForTest } = mod as {
   server: import('node:http').Server;
+  estimateCostUsd: (model: string, u: Record<string, number>) => number;
+  limitReason: () => string | null;
+  _setSpentForTest: (usd: number) => void;
   normalizeMessages: (m: unknown) => { role: string; content: string }[];
   pickModel: (m: unknown) => string;
   ALLOWED_MODELS: string[];
@@ -36,7 +40,7 @@ describe('серверный адаптер ИИ', () => {
     expect(data.ok).toBe(false);
     expect(data.model).toBe('claude-opus-5-5');
     expect(data.models).toContain('claude-opus-5-5');
-    expect(data.usage).toMatchObject({ used: 0, cap: 300 });
+    expect(data.usage).toMatchObject({ used: 0, cap: 300, spentUsd: 0, budgetUsd: 5 });
     expect(JSON.stringify(data)).not.toMatch(/sk-ant|test-token/);
   });
 
@@ -55,6 +59,27 @@ describe('серверный адаптер ИИ', () => {
     });
     expect(res.status).toBe(503);
     expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
+  });
+
+  it('/healthz отвечает без токена и ничего не раскрывает', async () => {
+    const res = await fetch(`${base}/healthz`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it('оценка стоимости по токенам: Opus 5.5 — $4/$20 за млн, кэш дешевле, неизвестная модель — по максимуму', () => {
+    expect(estimateCostUsd('claude-opus-5-5', { input_tokens: 1_000_000, output_tokens: 0 })).toBeCloseTo(4);
+    expect(estimateCostUsd('claude-opus-5-5', { input_tokens: 0, output_tokens: 1_000_000 })).toBeCloseTo(20);
+    expect(estimateCostUsd('claude-opus-5-5', { cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.4);
+    expect(estimateCostUsd('неизвестная', { output_tokens: 1_000_000 })).toBeCloseTo(25);
+  });
+
+  it('месячный бюджет в долларах: после $5 сервер отказывает, приложение уйдёт в локальный режим', () => {
+    expect(limitReason()).toBeNull();
+    _setSpentForTest(5.01);
+    expect(limitReason()).toMatch(/бюджет/);
+    _setSpentForTest(0);
+    expect(limitReason()).toBeNull();
   });
 
   it('CORS preflight', async () => {

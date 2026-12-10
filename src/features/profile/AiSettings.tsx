@@ -54,7 +54,7 @@ export function AiSettings() {
 
       {s.mentorMode === 'ai' && (
         <>
-          <div className="small faint">Адрес твоего сервера (папка server/ в проекте, см. AI_CONNECTION_GUIDE.md)</div>
+          <div className="small faint">Адрес твоего сервера (инструкция: docs/AI_SETUP.md). Бесплатный сервер засыпает: первая проверка может занять до минуты.</div>
           <input type="url" placeholder="https://genesis-ai.example.com" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} autoCapitalize="off" autoCorrect="off" />
           <input type="password" placeholder="Токен доступа к серверу (не ключ API)" value={token} onChange={(e) => setToken(e.target.value)} style={{ marginTop: 8 }} autoComplete="off" />
           <button className="btn block" style={{ marginTop: 8 }} onClick={check} disabled={checking || !serverUrl.trim()}>
@@ -63,9 +63,14 @@ export function AiSettings() {
           {status && (
             <div className={`banner ${status.ok ? '' : 'danger'}`}>
               {status.ok ? '✓ Сервер отвечает' : `✗ ${status.error}`}
+              {status.usage && (status.usage.budgetUsd ?? 0) > 0 && (
+                <div className="small faint">
+                  Расходы сервера за {status.usage.month}: ≈${(status.usage.spentUsd ?? 0).toFixed(2)} из ${status.usage.budgetUsd}
+                </div>
+              )}
               {status.usage && status.usage.cap > 0 && (
                 <div className="small faint">
-                  Лимит сервера: {status.usage.used} из {status.usage.cap} за {status.usage.month}
+                  Запросов: {status.usage.used} из {status.usage.cap}
                 </div>
               )}
             </div>

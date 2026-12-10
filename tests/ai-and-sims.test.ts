@@ -130,6 +130,18 @@ describe('режимы наставника', () => {
     expect(r.text).toMatch(/не ИИ/);
   });
 
+  it('ИИ-сервер не ответил вовремя → локальный ответ с понятной причиной', async () => {
+    const slow: TutorProvider = {
+      kind: 'remote',
+      reply: async () => {
+        throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+      },
+    };
+    const r = await new FallbackTutor(slow).reply([{ id: '1', role: 'user', text: 'Что такое гравитация?', date: '' }], null);
+    expect(r.demo).toBe(true);
+    expect(r.fallbackReason).toBe('сервер не ответил вовремя');
+  });
+
   it('старые настройки: если был указан сервер, остаётся режим ИИ', () => {
     const old = JSON.parse(JSON.stringify(createEmptyMemory(now)));
     delete old.settings.mentorMode;

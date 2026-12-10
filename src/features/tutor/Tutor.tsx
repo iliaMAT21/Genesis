@@ -1,7 +1,7 @@
 import { forget } from '../../core/sync/merge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { createTutor, aiAvailability, type TutorIntent } from '../../core/ai/tutor';
+import { createTutor, aiAvailability, wakeServer, type TutorIntent } from '../../core/ai/tutor';
 import { buildTutorContext } from '../../core/ai/context';
 import { recordQuestion, uid } from '../../core/learning/engine';
 import { sanitizeForStorage } from '../../core/memory/privacy';
@@ -28,6 +28,11 @@ export function Tutor() {
   const [detour, setDetour] = useState<Detour | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+
+  // Бесплатный хостинг засыпает: будим сервер, пока ученик набирает вопрос.
+  useEffect(() => {
+    if (availability.ai) wakeServer(memory.settings.aiServerUrl);
+  }, [availability.ai, memory.settings.aiServerUrl]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
@@ -126,7 +131,7 @@ export function Tutor() {
         {chat.map((m) => (
           <div key={m.id} className={`bubble ${m.role}`}>
             {m.role === 'tutor' && m.demo && <div className="tag demo" style={{ marginBottom: 6 }}>не ИИ</div>}
-            {m.role === 'tutor' && m.demo ? m.text.split('\n\n').slice(1).join('\n\n') || m.text : m.text}
+            {m.role === 'tutor' && m.demo && m.text.startsWith('Локальный режим') ? m.text.split('\n\n').slice(1).join('\n\n') || m.text : m.text}
           </div>
         ))}
         {busy && (

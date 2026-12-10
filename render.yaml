@@ -1,0 +1,29 @@
+# Render Blueprint: бесплатный сервер ИИ-наставника GENESIS (папка server/).
+# Пошагово: docs/AI_SETUP.md. Ключ API вводится только в панели Render, в репозитории его нет.
+services:
+  - type: web
+    name: genesis-ai
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: node index.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false # Render спросит значение при создании; в репозиторий не попадает
+      - key: GENESIS_ACCESS_TOKEN
+        generateValue: true # Render сам создаст длинный пароль; скопируй его в приложение
+      - key: GENESIS_MODEL
+        value: claude-opus-5-5
+      - key: GENESIS_MONTHLY_BUDGET_USD
+        value: "5"
+      - key: GENESIS_MONTHLY_CAP
+        value: "300"
+      - key: GENESIS_EFFORT
+        value: medium
+      - key: GENESIS_ALLOWED_ORIGIN
+        value: https://iliamat21.github.io
+      - key: NODE_VERSION
+        value: "22"
