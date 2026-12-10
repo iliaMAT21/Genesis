@@ -1,3 +1,4 @@
+import { MORE } from '../../ui/sections';
 import { forget, mergeMemory } from '../../core/sync/merge';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Packs } from './Packs';
@@ -94,10 +95,14 @@ export function Profile() {
         </div>
       </div>
 
-      <button className="card tap glow" onClick={() => go('knows')}>
-        <div style={{ fontWeight: 600 }}>Что GENESIS знает обо мне</div>
-        <div className="small dim">Подтверждено · наблюдения · предположения</div>
-      </button>
+      <div className="card sections">
+        {MORE.map((t) => (
+          <button key={t.id} className="section-row" onClick={() => go(t.id)}>
+            <span>{t.label}</span>
+            <span className="faint">›</span>
+          </button>
+        ))}
+      </div>
 
       <h2>Профиль ученика</h2>
       <Section title="Интересы" count={memory.profile.interests.length}>
