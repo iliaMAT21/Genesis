@@ -344,3 +344,35 @@ button.tag { min-height: 34px; padding: 6px 12px; font-size: 13.5px; }
   .tab:hover { color: var(--text); }
 }
 :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+
+/* ── 1.2: один ясный путь ── */
+.path-strip { display: block; width: 100%; background: none; border: none; padding: 6px 0 4px; text-align: left; }
+.path-segs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px; }
+.path-segs i { display: block; height: 4px; border-radius: 2px; background: var(--border); }
+.path-segs i.done { background: rgba(124, 92, 255, 0.55); }
+.path-segs i.now { background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+.card.hero .why { margin: 6px 0 0; color: var(--text-dim); font-size: calc(15px * var(--read, 1)); line-height: 1.5; }
+details.more { margin-top: 18px; }
+details.more > summary { list-style: none; cursor: pointer; color: var(--text-faint); font-size: 14px; padding: 12px 0; min-height: 44px; display: flex; align-items: center; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: '+'; margin-left: 8px; }
+details.more[open] > summary::after { content: '−'; }
+.why-line { border-left: 2px solid var(--violet); padding: 2px 0 2px 12px; margin: 10px 0 20px; color: var(--text-dim); font-size: calc(14.5px * var(--read, 1)); line-height: 1.5; }
+.history { margin-top: 14px; border: 1px solid rgba(214, 184, 255, 0.25); border-radius: var(--radius-sm); background: rgba(20, 12, 40, 0.45); padding: 0 14px; }
+.history > summary { list-style: none; cursor: pointer; padding: 13px 0; font-weight: 600; color: #d6b8ff; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.history > summary::-webkit-details-marker { display: none; }
+.history > summary::after { content: '+'; color: var(--text-faint); }
+.history[open] > summary::after { content: '−'; }
+.history p { color: var(--text-dim); font-size: calc(15px * var(--read, 1)); line-height: 1.55; }
+.history .faint { font-size: 12.5px; }
+.lesson-time { background: none; border: none; color: var(--text-faint); font-size: 13px; padding: 8px 0; min-height: 36px; }
+.step-meta { align-items: center; }
+.card.sections { padding: 4px 16px; }
+.section-row { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text); font-size: 15.5px; padding: 0; min-height: 48px; text-align: left; }
+.section-row:last-child { border-bottom: none; }
+.side-more > summary { list-style: none; }
+.side-more > summary::-webkit-details-marker { display: none; }
+.side-more > summary::after { content: ' +'; }
+.side-more[open] > summary::after { content: ' −'; }
+.side-more > button { width: 100%; }
+.stage-head { margin-top: 22px; }

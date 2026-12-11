@@ -41,13 +41,18 @@ describe('интерфейс', () => {
   it('онбординг → главный экран с первым уроком маршрута', async () => {
     await completeOnboarding();
     expect(await screen.findByText('Что такое знания?', { selector: 'h2' })).toBeTruthy();
-    expect(screen.getByText(/День 1 из 30/)).toBeTruthy();
-    expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getAllByRole('button', { name: /^.?(Сегодня|Карта|Игра|Наставник|Профиль)$/ }).length).toBe(5);
+    expect(screen.getByText(/пройдено 0 из 30/)).toBeTruthy();
+    // Три вкладки: меньше выбора на виду.
+    expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getAllByRole('button').length).toBe(3);
     // На компьютере те же разделы есть в боковом меню (на телефоне оно скрыто стилями).
     expect(within(screen.getByRole('navigation', { name: 'Меню' })).getByRole('button', { name: /Мой вопрос/ })).toBeTruthy();
-    expect(screen.getByText('Урок дня')).toBeTruthy();
+    // Один главный шаг с объяснением, почему он сейчас, и место на пути.
+    expect(screen.getByText('Следующий шаг')).toBeTruthy();
+    expect(screen.getByText(/Почему сейчас/)).toBeTruthy();
+    expect(screen.getByText(/Этап 1 из 4/)).toBeTruthy();
     expect(screen.getByText(/Начать · 20 мин/)).toBeTruthy();
-    // Каждый день новое: загадка, факт и эксперимент.
+    // Загадка, факт и эксперимент — свёрнуты в «Ещё на сегодня».
+    expect(screen.getByText(/Ещё на сегодня/)).toBeTruthy();
     expect(screen.getByText(/Загадка дня/)).toBeTruthy();
     expect(screen.getByText(/Факт дня/)).toBeTruthy();
     expect(screen.getByText(/Эксперимент дня/)).toBeTruthy();

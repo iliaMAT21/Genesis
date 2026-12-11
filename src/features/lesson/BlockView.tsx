@@ -22,7 +22,11 @@ export function ChoiceQuestionView({ q, onAnswer, answered }: { q: ChoiceQuestio
               <div className={`feedback ${i === q.correct ? 'good' : 'bad'}`}>
                 {i === q.correct ? '✓ ' : '✗ '}
                 {o.feedback}
-                {i === answered && o.misconception && <div className="faint small" style={{ marginTop: 6 }}>Ловушка мышления: {o.misconception}</div>}
+                {i === answered && o.misconception && (
+                  <div className="faint small" style={{ marginTop: 6 }}>
+                    Ловушка мышления: {o.misconception}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -60,18 +64,37 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onPr
     case 'eight':
       return (
         <div className="lesson-block">
-          <div className="eyebrow">Восемь вопросов</div>
+          <div className="eyebrow">Суть темы</div>
           <h2 style={{ marginTop: 6 }}>Сначала — зачем</h2>
+          {/* Главное открыто сразу; остальное — по нажатию, чтобы не было стены текста. */}
+          {(['what', 'why'] as EightKey[])
+            .filter((k) => block.answers[k])
+            .map((k) => (
+              <div key={k} style={{ marginBottom: 12 }}>
+                <div className="small faint">{EIGHT_QUESTIONS[k]}</div>
+                <p style={{ margin: '4px 0 0' }}>{block.answers[k]}</p>
+              </div>
+            ))}
           <div className="eight">
-            {(Object.keys(EIGHT_QUESTIONS) as EightKey[])
+            {(['how', 'where', 'me', 'opens'] as EightKey[])
               .filter((k) => block.answers[k])
-              .map((k, i) => (
-                <details key={k} open={i < 2}>
+              .map((k) => (
+                <details key={k}>
                   <summary>{EIGHT_QUESTIONS[k]}</summary>
                   <p>{block.answers[k]}</p>
                 </details>
               ))}
           </div>
+          {(block.answers.who || block.answers.when) && (
+            <details className="history">
+              <summary>📜 История: кто и когда</summary>
+              <p className="faint" style={{ marginTop: 0 }}>
+                Если интересно. Можно пропустить — урок от этого не пострадает.
+              </p>
+              {block.answers.who && <p>{block.answers.who}</p>}
+              {block.answers.when && <p>{block.answers.when}</p>}
+            </details>
+          )}
         </div>
       );
     case 'text':
@@ -144,22 +167,24 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onPr
                   {text.trim().length < 15 ? 'Сначала напиши хотя бы пару фраз' : 'Сравнить с ключевыми идеями'}
                 </button>
               )}
-              {compare && (<>
-              <div className="card" style={{ marginTop: 10 }}>
-                <div className="small dim" style={{ marginBottom: 4 }}>
-                  Честно отметь, что из этого есть в твоём объяснении. Можно дописать текст выше, прежде чем сохранять.
-                </div>
-                {block.keyIdeas.map((idea, i) => (
-                  <label className="check" key={i}>
-                    <input type="checkbox" checked={!!covered[i]} onChange={(e) => setCovered((c) => Object.assign([...c], { [i]: e.target.checked }))} />
-                    <span>{idea}</span>
-                  </label>
-                ))}
-              </div>
-              <button className="btn block" disabled={text.trim().length < 15} onClick={() => onExplain?.(text, covered.filter(Boolean).length, block.keyIdeas.length)}>
-                Сохранить объяснение
-              </button>
-              </>)}
+              {compare && (
+                <>
+                  <div className="card" style={{ marginTop: 10 }}>
+                    <div className="small dim" style={{ marginBottom: 4 }}>
+                      Честно отметь, что из этого есть в твоём объяснении. Можно дописать текст выше, прежде чем сохранять.
+                    </div>
+                    {block.keyIdeas.map((idea, i) => (
+                      <label className="check" key={i}>
+                        <input type="checkbox" checked={!!covered[i]} onChange={(e) => setCovered((c) => Object.assign([...c], { [i]: e.target.checked }))} />
+                        <span>{idea}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <button className="btn block" disabled={text.trim().length < 15} onClick={() => onExplain?.(text, covered.filter(Boolean).length, block.keyIdeas.length)}>
+                    Сохранить объяснение
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
