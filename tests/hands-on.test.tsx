@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { coinStats, leverForce, LEVER, BIT_VALUES } from '../src/features/lab/widgets/handsOn';
+import { MOON_ECHO_S, reachHeight, HILL_M, starLife, STAR_MASSES, WasonCards } from '../src/features/lab/widgets/moreHandsOn';
+import { GoalContext } from '../src/features/lab/widgets/goal';
 import { ChallengeView } from '../src/features/lesson/ChallengeView';
 import { WIDGETS } from '../src/features/lab/widgets';
 import { ALL_LESSONS as LESSONS } from '../src/content/lessons';
@@ -16,7 +18,7 @@ beforeEach(() => cleanup());
 
 describe('«Сделай сам» в уроках', () => {
   it('есть в нескольких уроках, виджеты существуют, id уникальны', () => {
-    expect(challenges.length).toBeGreaterThanOrEqual(9);
+    expect(challenges.length).toBeGreaterThanOrEqual(13);
     const ids = new Set<string>();
     for (const { b } of challenges) {
       expect(WIDGETS[b.widget], b.id).toBeTruthy();
@@ -58,6 +60,36 @@ describe('модели', () => {
     expect(leverForce(1)).toBeCloseTo(LEVER.load);
     expect(leverForce(0.4)).toBeCloseTo(LEVER.push);
     expect(BIT_VALUES.reduce((a, b) => a + b, 0)).toBe(255);
+  });
+});
+
+describe('модели физики, логики и звёзд', () => {
+  it('эхо от Луны ≈ 2,56 с; горка; звёзды', () => {
+    expect(MOON_ECHO_S).toBeCloseTo(2.56, 2);
+    expect(reachHeight(HILL_M, false)).toBe(HILL_M);
+    expect(reachHeight(HILL_M, true)).toBeLessThan(HILL_M);
+    const firstSn = STAR_MASSES.find((m) => starLife(m).supernova);
+    expect(firstSn).toBe(8);
+    expect(starLife(1).years).toBeGreaterThan(starLife(10).years * 100);
+  });
+
+  it('карточки Уэйсона: «А» и «7» решают, «4» — нет', () => {
+    const events: string[] = [];
+    render(
+      <GoalContext.Provider value={(e) => events.push(e)}>
+        <WasonCards />
+      </GoalContext.Provider>,
+    );
+    fireEvent.click(screen.getByText('А'));
+    fireEvent.click(screen.getByText('4'));
+    fireEvent.click(screen.getByText('Перевернуть выбранные'));
+    expect(events).not.toContain('solved');
+    expect(screen.getByText(/«4» ничего не проверяет/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Ещё раз'));
+    fireEvent.click(screen.getByText('А'));
+    fireEvent.click(screen.getByText('7'));
+    fireEvent.click(screen.getByText('Перевернуть выбранные'));
+    expect(events).toContain('solved');
   });
 });
 

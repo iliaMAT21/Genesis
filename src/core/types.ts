@@ -104,7 +104,11 @@ export type WidgetId =
   | 'tech-chain'
   | 'coins'
   | 'bits'
-  | 'lever';
+  | 'lever'
+  | 'moon-echo'
+  | 'energy-hill'
+  | 'wason'
+  | 'star-scale';
 
 export interface Source {
   title: string;

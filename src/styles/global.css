@@ -401,3 +401,12 @@ details.more[open] > summary::after { content: '−'; }
 .bit i { width: 22px; height: 22px; border-radius: 50%; background: #1a1f45; border: 1px solid rgba(201, 207, 232, 0.3); transition: background 0.2s, box-shadow 0.2s; }
 .bit.on { color: var(--text); border-color: rgba(255, 204, 102, 0.5); }
 .bit.on i { background: #ffcc66; box-shadow: 0 0 14px #ffcc66; }
+.energy-bars { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 12px; background: #1a1f45; }
+.energy-bars .e-pot { background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+.energy-bars .e-heat { background: #ff8a5c; }
+.cards4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.card4 { min-height: 92px; border-radius: 12px; background: rgba(8, 10, 30, 0.55); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; }
+.card4 b { font-size: 26px; }
+.card4.picked { border-color: var(--violet); background: rgba(139, 124, 255, 0.14); }
+.card4.need { border-color: var(--green); }
+.card4.skip.picked { border-color: var(--red); }
