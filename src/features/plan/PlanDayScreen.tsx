@@ -1,3 +1,4 @@
+import { useScreenInfo } from '../../ui/screenContext';
 import { useMemo, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { TopBar } from '../../ui/components';
@@ -18,6 +19,19 @@ export function PlanDayScreen({ dayId }: { dayId: string }) {
   const doneAt = day ? memory.planDone[day.id] : undefined;
   const key = `day:${dayId}`;
   const prev = memory.answers.filter((a) => a.lessonId === key);
+  useScreenInfo(
+    day
+      ? {
+          where: `День ${day.day}: «${day.title}»`,
+          topicId: day.topicIds[0],
+          lessonId: day.lessonId,
+          content: [day.mission && `Задание: ${day.mission}`, day.check && `Контрольная задача: ${day.check.prompt}`].filter(Boolean).join('\n') || undefined,
+          exam: !!day.check && !doneAt,
+          suggestions: ['Зачем этот день?', 'С чего начать?', 'Дай подсказку, но не ответ'],
+        }
+      : null,
+    `${dayId}-${!!doneAt}`,
+  );
 
   if (!day) {
     return (
