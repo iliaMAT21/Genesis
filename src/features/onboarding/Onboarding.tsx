@@ -5,6 +5,8 @@ import type { ExplanationStyle, LearningGoal, StartLevel } from '../../core/memo
 import { MODE_INFO, type DisciplineId, type LessonMode } from '../../core/types';
 import { go } from '../../ui/router';
 import { GOALS, LEVELS } from '../../core/personal';
+import { parseImport, ImportError } from '../../core/memory/io';
+import { SyncSettings } from '../profile/SyncSettings';
 
 const STYLES: { id: ExplanationStyle; label: string; hint: string }[] = [
   { id: 'analogies', label: 'Аналогии', hint: '«Это как…»' },
@@ -17,7 +19,7 @@ const STYLES: { id: ExplanationStyle; label: string; hint: string }[] = [
 const STEPS = 5;
 
 export function Onboarding() {
-  const { update } = useMemory();
+  const { update, replace, toast } = useMemory();
   const [step, setStep] = useState(0);
   const [interests, setInterests] = useState<DisciplineId[]>(['math', 'physics', 'astro']);
   const [styles, setStyles] = useState<ExplanationStyle[]>(['analogies', 'visual']);
@@ -28,6 +30,16 @@ export function Onboarding() {
   const [name, setName] = useState('');
   const [shareAI, setShareAI] = useState(true);
   const [storeChat, setStoreChat] = useState(true);
+
+  const restoreFromFile = async (file: File) => {
+    try {
+      const next = parseImport(await file.text());
+      await replace(next, 'Перед восстановлением при первом запуске');
+      toast(next.profile.onboarded ? 'Прогресс восстановлен.' : 'Файл загружен, но в нём нет пройденного знакомства.');
+    } catch (e) {
+      toast(e instanceof ImportError ? e.message : 'Не удалось прочитать файл копии.');
+    }
+  };
 
   const toggle = <T,>(list: T[], v: T, set: (x: T[]) => void) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -73,6 +85,18 @@ export function Onboarding() {
           <p className="dim small">
             Прогресс засчитывается только за продемонстрированное понимание — ответы, объяснения своими словами и отложенные повторения. Не за прочитанный текст.
           </p>
+          <details className="card">
+            <summary style={{ fontWeight: 600 }}>Я уже занимался — вернуть мой прогресс</summary>
+            <p className="small dim">
+              Safari и иконка на экране «Домой» хранят данные отдельно, поэтому на новом месте GENESIS начинает с нуля. Верни прогресс одним из способов:
+            </p>
+            <label className="btn block">
+              Загрузить файл резервной копии
+              <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && void restoreFromFile(e.target.files[0])} />
+            </label>
+            <p className="small dim">или подключи синхронизацию тем же токеном, что и на другом устройстве:</p>
+            <SyncSettings />
+          </details>
         </div>
       )}
 
@@ -154,7 +178,7 @@ export function Onboarding() {
       {step === 4 && (
         <div className="lesson-block">
           <h1>Твоя память — твои правила</h1>
-          <p className="dim">Всё хранится только на этом iPhone. Ты можешь посмотреть, изменить, выгрузить или удалить любую запись.</p>
+          <p className="dim">Всё хранится только на этом устройстве (в Safari и в приложении с экрана «Домой» — отдельно). Ты можешь посмотреть, изменить, выгрузить или удалить любую запись.</p>
           <div className="card">
             <label className="check">
               <input type="checkbox" checked={storeName} onChange={(e) => setStoreName(e.target.checked)} />
