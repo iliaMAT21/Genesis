@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { dueCards, dueTopics, gradeCard, nextPlanDay, DAILY_CARD_LIMIT } from '../../core/learning/engine';
+import { gradeCard, todaysReview } from '../../core/learning/engine';
 import type { Grade } from '../../core/learning/srs';
 import { LESSON_BY_ID, LESSON_BY_TOPIC } from '../../content/lessons';
 import { TOPIC_BY_ID } from '../../content/disciplines';
@@ -19,13 +19,12 @@ export function Review() {
   const { memory, update } = useMemory();
   const now = new Date();
   // Очередь фиксируется при открытии экрана, чтобы карточки не «прыгали» после оценки.
-  const queue = useMemo(() => dueCards(memory, now).slice(0, DAILY_CARD_LIMIT).map((c) => c.cardId), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Порция на сегодня ограничена: повторение — короткое вкрапление, а не бесконечная очередь.
+  const portion = useMemo(() => todaysReview(memory, now), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const queue = portion.cardIds;
   const [idx, setIdx] = useState(0);
   const [shown, setShown] = useState(false);
-
-  const plan = nextPlanDay(memory, now);
-  const planTopics = plan && (plan.kind === 'review' || plan.kind === 'checkpoint') ? plan.topicIds : [];
-  const topics = [...new Set([...dueTopics(memory, now), ...planTopics])].filter((id) => LESSON_BY_TOPIC[id]);
+  const topics = portion.topicIds;
 
   const cardId = queue[idx];
   const state = cardId ? memory.cards[cardId] : undefined;
@@ -36,7 +35,7 @@ export function Review() {
       <TopBar title="Повторение" onBack={() => go('today')} />
       <div className="eyebrow">Интервальное повторение</div>
       <h1>Вспомни, не подглядывая</h1>
-      <p className="dim small">Сначала попытайся вспомнить ответ сам — именно усилие извлечения укрепляет память. Затем честно оцени себя.</p>
+      <p className="dim small">Сначала попытайся вспомнить ответ сам — именно усилие извлечения укрепляет память. Затем честно оцени себя. Порция на сегодня небольшая: остальное подождёт своего срока.</p>
 
       {queue.length > 0 && idx < queue.length && def ? (
         <div className="card glow" key={cardId}>
@@ -76,13 +75,16 @@ export function Review() {
         </div>
       ) : queue.length > 0 ? (
         <div className="card">
-          <h3>Карточки повторены ✓</h3>
+          <h3>На сегодня закреплено ✓</h3>
           <p className="dim small" style={{ margin: 0 }}>
-            Следующие появятся, когда подойдёт их срок.
+            Следующие появятся, когда подойдёт их срок. Дальше — новое.
           </p>
+          <button className="btn primary block" style={{ marginTop: 12 }} onClick={() => go('today')}>
+            К новому
+          </button>
         </div>
       ) : (
-        <Empty title="Карточек на сегодня нет" text="Карточки появляются после первого прохождения урока и возвращаются через 1, 3, 7… дней." />
+        <Empty title="На сегодня повторять нечего" text="Карточки появляются после первого прохождения урока и возвращаются через 1, 3, 7… дней — понемногу, не больше нескольких в день." />
       )}
 
       {topics.length > 0 && (
