@@ -1,6 +1,6 @@
 import type { ChoiceQuestion, Lesson, LessonMode, MasteryState, PlanDay } from '../types';
 import type { Memory, TopicProgress, LearnerQuestion, LearnerAnswer } from '../memory/schema';
-import { masteryState, PASS_SCORE } from './mastery';
+import { masteryState, hasPassed, PASS_SCORE } from './mastery';
 import { schedule, newSrs, gradeFromScore, isDue, DAY_MS, type Grade } from './srs';
 import { sanitizeForStorage } from '../memory/privacy';
 import { TOPIC_BY_ID, TOPICS } from '../../content/disciplines';
@@ -193,6 +193,7 @@ export function recordQuiz(
 
   const stateAfter = masteryState(p, now);
   log(m, `quiz:${lessonId}:${correct}/${total}`, now);
+  if (opts.isReview) log(m, `review-check:${lessonId}`, now);
   m.profile.updatedAt = now.toISOString();
 
   return { correct, total, score, passed, wrong, newMisconceptions, gapTopics: [...gapTopics], needsAltExplanation, stateBefore, stateAfter, planChanges };
@@ -283,12 +284,25 @@ export function currentProgramDay(m: Memory, now: Date = new Date()): number {
   return Math.max(1, Math.floor((today.getTime() - start.getTime()) / DAY_MS) + 1);
 }
 
-/** Первый день программы, который ещё не выполнен. */
+/** Первый день программы, который ещё не выполнен. Дни-повторения не задерживают путь: пройденное закрепляется короткими вкраплениями (todaysReview). */
 export function nextPlanDay(m: Memory, now: Date = new Date()): PlanDay | undefined {
-  return m.plan.find((d) => !isPlanDayDone(m, d, now));
+  return m.plan.find((d) => !isPlanDayDone(m, d, now) && !isOptionalReviewDay(m, d, now));
 }
 
-export function isPlanDayDone(m: Memory, d: PlanDay, now: Date = new Date()): boolean {
+/**
+ * День повторения уже пройденных тем — по желанию: он открыт в пути, но не стоит на месте «следующего шага».
+ * Обязателен только день повторения темы, которую ученик ещё не сдал (два провала подряд): это не повтор, а недоученное.
+ */
+export function isOptionalReviewDay(m: Memory, d: PlanDay, now: Date = new Date()): boolean {
+  if (d.kind !== 'review') return false;
+  return d.topicIds.every((id) => {
+    const p = m.progress[id];
+    // Тему ещё не изучали — повторять нечего; сдана — закрепится вкраплениями.
+    return !p || !p.attempts.length || masteryState(p, now) !== 'started' || hasPassed(p);
+  });
+}
+
+export function isPlanDayDone(m: Memory, d: PlanDay, _now: Date = new Date()): boolean {
   if (m.planDone[d.id]) return true;
   if (d.kind === 'project' || d.kind === 'research' || d.kind === 'checkpoint') return false;
   if (d.kind === 'lesson' || d.kind === 'micro') {
@@ -298,12 +312,14 @@ export function isPlanDayDone(m: Memory, d: PlanDay, now: Date = new Date()): bo
   if (d.kind === 'mission') {
     return m.answers.some((a) => a.kind === 'task' && a.lessonId === missionKey(d.topicIds[0]));
   }
-  // review / checkpoint: выполнено, если все темы дня не требуют повторения и хотя бы раз проверялись после начала программы.
-  const touched = d.topicIds.filter((id) => m.progress[id]);
-  if (!touched.length) return false;
+  // review: выполнено, если каждая тема дня сдана (≥80%) и последняя проверка не провалена.
+  // Объяснение своими словами здесь не требуется: оно нужно для статуса «освоено», а не чтобы идти дальше.
+  if (!d.topicIds.length) return false;
   return d.topicIds.every((id) => {
-    const s = masteryState(m.progress[id], now);
-    return s === 'mastered' || s === 'advanced';
+    const p = m.progress[id];
+    if (!p || !hasPassed(p)) return false;
+    const last = p.attempts[p.attempts.length - 1];
+    return !!last && last.total > 0 && last.correct / last.total >= PASS_SCORE;
   });
 }
 
@@ -399,28 +415,46 @@ export function recordProjectCheck(m: Memory, dayId: string, correct: boolean, n
 }
 
 /**
- * Пропуск дней не наказывается: программа идёт по выполненным шагам, а не по календарю.
- * Если был перерыв от 2 дней и накопилось 3+ темы к повторению — перед новым материалом
- * вставляется один день повторения (не больше одного за перерыв). Возвращает описание изменения.
+ * Пропуск дней не наказывается и не превращается в «день повторения»: после перерыва путь продолжается с нового,
+ * а накопившееся повторение идёт небольшой дневной порцией (todaysReview).
+ * Раньше здесь вставлялся целый день повторения — такие дни из старых версий убираются, если ещё не пройдены.
  */
 export function rebalanceAfterBreak(m: Memory, now: Date = new Date()): string | null {
-  const last = m.log.length ? new Date(m.log[m.log.length - 1].date) : null;
-  if (!last) return null;
-  const gapDays = Math.floor((now.getTime() - last.getTime()) / DAY_MS);
-  if (gapDays < 2) return null;
-  const due = dueTopics(m, now);
-  if (due.length < 3) return null;
-  const next = nextPlanDay(m, now);
-  if (next && next.kind === 'review') return null;
-  insertAfterNext(m, { id: uid('break'), day: 0, kind: 'review', title: 'Повторение после перерыва', topicIds: due.slice(0, 6), addedBy: 'adaptive' }, now);
-  const description = `Перерыв ${gapDays} дн.: перед новым материалом добавлен один день повторения (${due.length} тем к повторению). Новые темы не сдвигаются в один день.`;
+  const stale = m.plan.filter((d) => d.addedBy === 'adaptive' && d.id.startsWith('break') && !m.planDone[d.id]);
+  if (!stale.length) return null;
+  m.plan = m.plan.filter((d) => !stale.includes(d));
+  renumber(m.plan);
+  const description = 'Дни «Повторение после перерыва» убраны из пути: пройденное теперь закрепляется короткой порцией в день, а путь идёт к новым темам.';
   m.planHistory.push({ date: now.toISOString(), description, source: 'adaptive' });
-  log(m, 'rebalance', now);
   return description;
 }
 
-/** Сколько карточек показывать за раз: после перерыва повторения не обрушиваются лавиной. */
-export const DAILY_CARD_LIMIT = 20;
+/** Сколько карточек в день: повторение — короткое вкрапление, а не лавина после перерыва. */
+export const DAILY_CARD_LIMIT = 6;
+/** Сколько отложенных проверок тем (3 вопроса) в день. */
+export const DAILY_TOPIC_CHECKS = 1;
+
+const sameDay = (iso: string | undefined, now: Date) => {
+  if (!iso) return false;
+  const a = new Date(iso);
+  return a.getFullYear() === now.getFullYear() && a.getMonth() === now.getMonth() && a.getDate() === now.getDate();
+};
+
+/**
+ * Порция закрепления на сегодня: несколько карточек и не больше одной отложенной проверки темы.
+ * Сделанное сегодня вычитается из лимита — вернувшись на главный экран, ученик видит новое, а не те же повторы.
+ */
+export function todaysReview(m: Memory, now: Date = new Date()): { cardIds: string[]; topicIds: string[] } {
+  const cardsDone = Object.values(m.cards).filter((c) => sameDay(c.lastReviewedAt, now)).length;
+  const checksDone = m.log.filter((e) => e.event.startsWith('review-check:') && sameDay(e.date, now)).length;
+  const cardIds = dueCards(m, now)
+    .slice(0, Math.max(0, DAILY_CARD_LIMIT - cardsDone))
+    .map((c) => c.cardId);
+  const topicIds = dueTopics(m, now)
+    .filter((id) => LESSON_BY_TOPIC[id])
+    .slice(0, Math.max(0, DAILY_TOPIC_CHECKS - checksDone));
+  return { cardIds, topicIds };
+}
 
 /* ─────────────── Рекомендации «что дальше» ─────────────── */
 
@@ -436,16 +470,15 @@ export interface Recommendation {
 export function recommend(m: Memory, now: Date = new Date()): Recommendation[] {
   const recs: Recommendation[] = [];
 
-  const cards = dueCards(m, now);
-  if (cards.length) recs.push({ kind: 'review-cards', title: `Повторить ${cards.length} ${plural(cards.length, 'карточку', 'карточки', 'карточек')}`, reason: 'Интервальное повторение: сейчас лучший момент, чтобы закрепить, — до того как забудется.' });
-
-  for (const topicId of dueTopics(m, now).slice(0, 2)) {
-    const lesson = LESSON_BY_TOPIC[topicId];
-    recs.push({ kind: 'review-topic', title: `Проверить: ${TOPIC_BY_ID[topicId]?.title}`, reason: 'Подошёл срок отложенной проверки — она подтверждает долговременное понимание.', lessonId: lesson?.id, topicId });
-  }
-
-  const unfinished = Object.values(m.unfinished).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  if (unfinished && LESSON_BY_ID[unfinished.lessonId]) {
+  // Незавершённым считается только урок, тест по которому ещё ни разу не пройден:
+  // если ученик заглянул в пройденный урок и вышел, это не повод возвращать его на главный экран.
+  const unfinished = Object.values(m.unfinished)
+    .filter((u) => {
+      const l = LESSON_BY_ID[u.lessonId];
+      return l && !m.progress[l.topicId]?.attempts.length;
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (unfinished) {
     recs.push({ kind: 'continue', title: `Продолжить: ${LESSON_BY_ID[unfinished.lessonId].title}`, reason: 'Урок не завершён.', lessonId: unfinished.lessonId });
   }
 
@@ -466,6 +499,14 @@ export function recommend(m: Memory, now: Date = new Date()): Recommendation[] {
     (t) => m.profile.interests.includes(t.discipline) && masteryState(m.progress[t.id], now) === 'unseen' && t.prerequisites.every((p) => ['mastered', 'advanced', 'review'].includes(masteryState(m.progress[p], now))),
   );
   if (explore) recs.push({ kind: 'explore', title: `Исследовать: ${explore.title}`, reason: 'Тема из твоей области интересов, для которой у тебя уже есть фундамент.', topicId: explore.id, lessonId: explore.lessonId });
+
+  // Закрепление пройденного — после нового, маленькой дневной порцией.
+  const portion = todaysReview(m, now);
+  if (portion.cardIds.length) recs.push({ kind: 'review-cards', title: `Повторить ${portion.cardIds.length} ${plural(portion.cardIds.length, 'карточку', 'карточки', 'карточек')}`, reason: 'Короткое интервальное повторение: закрепить, пока не забылось.' });
+  for (const topicId of portion.topicIds) {
+    const lesson = LESSON_BY_TOPIC[topicId];
+    recs.push({ kind: 'review-topic', title: `Проверить: ${TOPIC_BY_ID[topicId]?.title}`, reason: 'Подошёл срок отложенной проверки: 3 вопроса подтверждают, что понимание сохранилось.', lessonId: lesson?.id, topicId });
+  }
 
   // Без дублей: один урок — одна рекомендация (приоритет у более ранней).
   const seen = new Set<string>();
