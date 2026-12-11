@@ -21,8 +21,12 @@ import {
   checkNumeric,
   recordProblem,
   rebalanceAfterBreak,
+  todaysReview,
+  DAILY_CARD_LIMIT,
+  isOptionalReviewDay,
+  saveLessonPosition,
 } from '../src/core/learning/engine';
-import { LESSON_BY_ID } from '../src/content/lessons';
+import { LESSON_BY_ID, LESSON_BY_TOPIC } from '../src/content/lessons';
 
 const T0 = new Date('2026-12-09T10:00:00Z');
 const days = (n: number) => new Date(T0.getTime() + n * DAY_MS);
@@ -246,7 +250,7 @@ describe('адаптивный движок', () => {
     expect(m.answers[0].aiReview).toBe('pending');
   });
 
-  it('перерыв без наказания: после паузы вставляется один день повторения', () => {
+  it('перерыв без наказания: путь не забивается днями повторения, а порция в день ограничена', () => {
     const m = createEmptyMemory(T0);
     for (const l of ['knowledge', 'logic', 'math']) {
       recordAnswer(m, { lessonId: l, kind: 'explanation', prompt: 'p', text: 'Подробное объяснение своими словами, достаточно длинное для засчёта.', keyIdeasCovered: 3, keyIdeasTotal: 3 }, T0);
@@ -254,11 +258,49 @@ describe('адаптивный движок', () => {
     }
     const before = m.plan.length;
     const later = days(30);
-    rebalanceAfterBreak(m, later);
-    const added = m.plan.length - before;
-    expect(added).toBe(1);
-    rebalanceAfterBreak(m, later);
-    expect(m.plan.length - before).toBe(added);
+    expect(rebalanceAfterBreak(m, later)).toBeNull();
+    expect(m.plan.length).toBe(before);
+    // Следующий шаг — новое, а не пройденное.
+    expect(nextPlanDay(m, later)?.lessonId).toBe(m.plan[3].lessonId);
+    const portion = todaysReview(m, later);
+    expect(dueCards(m, later).length).toBeGreaterThan(DAILY_CARD_LIMIT);
+    expect(portion.cardIds.length).toBe(DAILY_CARD_LIMIT);
+    expect(portion.topicIds.length).toBe(1);
+    // Сделал порцию — на сегодня повторений больше нет.
+    for (const id of portion.cardIds) gradeCard(m, id, 2, later);
+    recordQuiz(m, LESSON_BY_TOPIC[portion.topicIds[0]].id, 'quick', answersFor(LESSON_BY_TOPIC[portion.topicIds[0]].id, 3), later, { isReview: true });
+    expect(todaysReview(m, later)).toEqual({ cardIds: [], topicIds: [] });
+    expect(todaysReview(m, days(31)).cardIds.length).toBeGreaterThan(0);
+  });
+
+  it('старые дни «Повторение после перерыва» убираются из пути', () => {
+    const m = createEmptyMemory(T0);
+    m.plan.splice(0, 0, { id: 'break-x', day: 0, kind: 'review', title: 'Повторение после перерыва', topicIds: ['philo.knowledge'], addedBy: 'adaptive' });
+    const before = m.plan.length;
+    expect(rebalanceAfterBreak(m, T0)).not.toBeNull();
+    expect(m.plan.length).toBe(before - 1);
+    expect(m.plan[0].day).toBe(1);
+  });
+
+  it('главный шаг — новое: повторение не встаёт впереди, заглянуть в пройденный урок не значит «продолжить»', () => {
+    const m = createEmptyMemory(T0);
+    recordAnswer(m, { lessonId: 'knowledge', kind: 'explanation', prompt: 'p', text: 'Знание — обоснованное, проверяемое убеждение, а не просто чувство уверенности в чём-то.', keyIdeasCovered: 3, keyIdeasTotal: 3 }, T0);
+    recordQuiz(m, 'knowledge', 'standard', answersFor('knowledge', 5), T0);
+    saveLessonPosition(m, 'knowledge', 'standard', 2, days(2));
+    const recs = recommend(m, days(2));
+    expect(recs[0].kind).toBe('plan');
+    expect(recs.some((r) => r.kind === 'continue')).toBe(false);
+    const firstReview = recs.findIndex((r) => r.kind.startsWith('review'));
+    expect(firstReview).toBeGreaterThan(recs.findIndex((r) => r.kind === 'plan'));
+  });
+
+  it('день повторения пройденных тем — по желанию и не задерживает путь', () => {
+    const m = createEmptyMemory(T0);
+    const review = m.plan.find((d) => d.kind === 'review')!;
+    const idx = m.plan.indexOf(review);
+    for (const d of m.plan.slice(0, idx)) m.planDone[d.id] = T0.toISOString();
+    expect(isOptionalReviewDay(m, review, T0)).toBe(true);
+    expect(nextPlanDay(m, T0)?.id).toBe(m.plan[idx + 1].id);
   });
 
   it('номер дня программы', () => {
