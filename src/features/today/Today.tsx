@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { go } from '../../ui/router';
-import { recommend, currentProgramDay, dueCards, type Recommendation } from '../../core/learning/engine';
+import { recommend, dueCards, nextPlanDay, isPlanDayDone, type Recommendation } from '../../core/learning/engine';
+import { pathPosition, PATH_STAGES } from '../../content/path';
 import { MODE_INFO, type LessonMode } from '../../core/types';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { openPlanDay } from '../program/Program';
@@ -9,9 +10,8 @@ import { storageMode, readOnlyReason } from '../../core/memory/db';
 import { backupReminderDue } from '../../ui/share';
 import { exportBackup } from '../../ui/backup';
 import type { PlanDay } from '../../core/types';
-import { useState } from 'react';
 import { dailyPicks } from '../../core/daily';
-import { dailyQuests, dayKey, levelInfo, streak, totalXp } from '../../core/game';
+import { dayKey } from '../../core/game';
 import { ChoiceQuestionView } from '../lesson/BlockView';
 import { DISCIPLINE_BY_ID } from '../../content/disciplines';
 import { WIDGETS } from '../lab/widgets';
@@ -55,16 +55,9 @@ export function Today() {
   currentPlan = memory.plan;
   const now = new Date();
   const recs = useMemo(() => recommend(memory, now), [memory]); // eslint-disable-line react-hooks/exhaustive-deps
-  const day = currentProgramDay(memory, now);
   const hero = recs.find((r) => r.kind !== 'review-cards') ?? recs[0];
-  const extra = recs.filter((r) => r !== hero && ['gap', 'review-topic', 'question'].includes(r.kind)).slice(0, 2);
   const cards = dueCards(memory, now).length;
-  const [otherTime, setOtherTime] = useState(false);
 
-  const xp = useMemo(() => totalXp(memory), [memory]);
-  const lvl = levelInfo(xp);
-  const st = streak(memory, now);
-  const quests = dailyQuests(memory, now);
   const picks = dailyPicks(now);
   const riddleToday = memory.game.riddles.find((r) => dayKey(r.date) === dayKey(now));
   const widget = WIDGETS[picks.widget];
@@ -76,26 +69,34 @@ export function Today() {
   const heroLesson = hero?.lessonId ? LESSON_BY_ID[hero.lessonId] : undefined;
   const mode = memory.profile.preferredMode;
 
+  // Путь: где ты сейчас. Если герой — день программы, берём его; иначе — следующий день маршрута.
+  const next = nextPlanDay(memory, now);
+  const heroDay = hero?.kind === 'plan' ? memory.plan.find((d) => d.day === hero.planDay) : undefined;
+  const pos = pathPosition(memory.plan, heroDay ?? next);
+  const doneDays = memory.plan.filter((d) => isPlanDayDone(memory, d, now)).length;
+  const why = (hero?.kind === 'plan' ? pos?.why : hero?.reason) ?? heroLesson?.subtitle;
+
   return (
     <>
-      <div className="row between">
-        <span className="wordmark">GENESIS</span>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="tag" onClick={() => go('game')} aria-label={`Серия ${st.days} дней, уровень ${lvl.level}`}>
-            <span className={st.todayDone ? 'flame on' : 'flame'}>🔥</span> {st.days} · ур. {lvl.level}
-          </button>
-          <button className="tag" aria-label="Как устроен GENESIS" onClick={() => go('guide')}>
-            ?
-          </button>
-        </div>
-      </div>
+      <span className="wordmark">GENESIS</span>
       <h1 style={{ marginTop: 18 }}>
         {greet}
         {name}
       </h1>
-      <button className="link-row" onClick={() => go('program')}>
-        День {Math.min(day, 99)} из 30 · задания {quests.filter((q) => q.done).length} из 3 ›
-      </button>
+
+      {pos && (
+        <button className="path-strip" onClick={() => go('program')} aria-label={`Этап ${pos.stageNumber} из ${PATH_STAGES.length}: ${pos.stage.title}. Открыть весь путь`}>
+          <div className="path-segs" aria-hidden="true">
+            {PATH_STAGES.map((s, i) => (
+              <i key={s.id} className={i + 1 < pos.stageNumber ? 'done' : i + 1 === pos.stageNumber ? 'now' : ''} />
+            ))}
+          </div>
+          <div className="small dim">
+            Этап {pos.stageNumber} из {PATH_STAGES.length} · <b style={{ color: 'var(--text)' }}>{pos.stage.title}</b> · пройдено {doneDays} из {memory.plan.length} ›
+          </div>
+        </button>
+      )}
+
       {readOnlyReason && <div className="banner danger">{readOnlyReason}</div>}
       {!readOnlyReason && backupReminderDue(memory.settings.lastExportAt, Object.keys(memory.progress).length > 0) && (
         <div className="banner warn">
@@ -113,47 +114,27 @@ export function Today() {
 
       {hero && (
         <div className="card hero">
-          <div className="eyebrow">{hero.kind === 'plan' ? 'Урок дня' : hero.kind === 'continue' ? 'Продолжим' : 'Рекомендация'}</div>
+          <div className="eyebrow">{hero.kind === 'plan' ? 'Следующий шаг' : hero.kind === 'continue' ? 'Продолжим' : hero.kind === 'gap' ? 'Сначала укрепим' : 'Сейчас важнее'}</div>
           <div className="hero-glyph">{heroLesson?.glyph ?? ICON[hero.kind]}</div>
           <h2 className="hero-title">{heroLesson?.title ?? hero.title}</h2>
-          <p className="dim small" style={{ margin: 0 }}>
-            {heroLesson?.subtitle ?? hero.reason}
-          </p>
-          {heroLesson ? (
-            <>
-              <button className="btn primary block" style={{ marginTop: 16 }} onClick={() => openRecommendation(hero, mode)}>
-                Начать · {MODE_INFO[mode].minutes} мин
-              </button>
-              {!otherTime ? (
-                <button className="link-row center" onClick={() => setOtherTime(true)}>
-                  Другое время
-                </button>
-              ) : (
-                <div className="grid2" style={{ marginTop: 10 }}>
-                  {(Object.keys(MODE_INFO) as LessonMode[])
-                    .filter((m) => m !== mode)
-                    .map((m) => (
-                      <button key={m} className="btn small" onClick={() => openRecommendation(hero, m)}>
-                        {MODE_INFO[m].minutes} мин · {MODE_INFO[m].short}
-                      </button>
-                    ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <button className="btn primary block" style={{ marginTop: 16 }} onClick={() => openRecommendation(hero)}>
-              Начать
-            </button>
+          {why && (
+            <p className="why">
+              <span className="faint">Почему сейчас. </span>
+              {why}
+            </p>
           )}
+          <button className="btn primary block" style={{ marginTop: 16 }} onClick={() => openRecommendation(hero, heroLesson ? mode : undefined)}>
+            {heroLesson ? `Начать · ${MODE_INFO[mode].minutes} мин` : 'Начать'}
+          </button>
         </div>
       )}
 
       {cards > 0 && (
         <button className="card tap" onClick={() => go('review')}>
           <div className="row">
-            <span style={{ fontSize: 22 }}>↻</span>
+            <span style={{ fontSize: 20 }}>↻</span>
             <div className="spacer">
-              <h3 style={{ margin: 0 }}>Повторить · {cards}</h3>
+              <div style={{ fontWeight: 600 }}>Повторить · {cards}</div>
               <div className="small dim">2–3 минуты, пока не забылось.</div>
             </div>
             <span className="faint">›</span>
@@ -161,81 +142,61 @@ export function Today() {
         </button>
       )}
 
-      {extra.map((r, i) => (
-        <button key={i} className="card tap" onClick={() => openRecommendation(r)}>
-          <div className="row" style={{ alignItems: 'flex-start' }}>
-            <span style={{ fontSize: 18, width: 24, textAlign: 'center' }}>{ICON[r.kind]}</span>
+      {/* Всё остальное — по желанию и спрятано, чтобы не спорить с главным шагом. */}
+      <details className="more">
+        <summary>Ещё на сегодня — по желанию</summary>
+
+        <div className="card daily riddle">
+          <div className="eyebrow">🧩 Загадка дня</div>
+          <div style={{ marginTop: 10 }}>
+            <ChoiceQuestionView
+              q={picks.riddle.q}
+              answered={riddleToday && riddleToday.questionId === picks.riddle.q.id ? riddleToday.chosen : undefined}
+              onAnswer={(c) =>
+                update((m) => {
+                  if (m.game.riddles.some((r) => dayKey(r.date) === dayKey(new Date()))) return;
+                  m.game.riddles.push({
+                    date: new Date().toISOString(),
+                    questionId: picks.riddle.q.id,
+                    chosen: c,
+                    correct: c === picks.riddle.q.correct,
+                  });
+                })
+              }
+            />
+          </div>
+          {riddleToday && (
+            <button className="link-row" onClick={() => go(`lesson/${picks.riddle.lesson.id}`)}>
+              Из урока «{picks.riddle.lesson.title}» ›
+            </button>
+          )}
+        </div>
+
+        <div className="card daily fact" style={{ borderColor: `${factDisc.color}55` }}>
+          <div className="eyebrow" style={{ color: factDisc.color }}>
+            ✦ Факт дня · {factDisc.title}
+          </div>
+          <p style={{ marginTop: 10 }}>{picks.fact.text}</p>
+          <p className="dim small" style={{ fontStyle: 'italic', margin: 0 }}>
+            {picks.fact.think}
+          </p>
+        </div>
+
+        <button className="card tap daily lab" onClick={() => go(`lab/${picks.widget}`)}>
+          <div className="eyebrow">⚗ Эксперимент дня</div>
+          <div className="row" style={{ marginTop: 8 }}>
             <div className="spacer">
-              <div style={{ fontWeight: 600 }}>{r.title}</div>
-              <div className="small dim">{r.reason}</div>
+              <h3 style={{ margin: 0 }}>{widget.title}</h3>
+              <div className="small dim">{widget.description}</div>
             </div>
+            <span className="faint">›</span>
           </div>
         </button>
-      ))}
 
-      <h2>Сегодня новое</h2>
-
-      <div className="card daily riddle">
-        <div className="eyebrow">🧩 Загадка дня</div>
-        <div style={{ marginTop: 10 }}>
-          <ChoiceQuestionView
-            q={picks.riddle.q}
-            answered={riddleToday && riddleToday.questionId === picks.riddle.q.id ? riddleToday.chosen : undefined}
-            onAnswer={(c) =>
-              update((m) => {
-                if (m.game.riddles.some((r) => dayKey(r.date) === dayKey(new Date()))) return;
-                m.game.riddles.push({ date: new Date().toISOString(), questionId: picks.riddle.q.id, chosen: c, correct: c === picks.riddle.q.correct });
-              })
-            }
-          />
-        </div>
-        {riddleToday && (
-          <button className="link-row" onClick={() => go(`lesson/${picks.riddle.lesson.id}`)}>
-            Из урока «{picks.riddle.lesson.title}» ›
-          </button>
-        )}
-      </div>
-
-      <div className="card daily fact" style={{ borderColor: `${factDisc.color}55` }}>
-        <div className="eyebrow" style={{ color: factDisc.color }}>
-          ✦ Факт дня · {factDisc.title}
-        </div>
-        <p style={{ marginTop: 10 }}>{picks.fact.text}</p>
-        <p className="dim small" style={{ fontStyle: 'italic', margin: 0 }}>
-          {picks.fact.think}
-        </p>
-      </div>
-
-      <button className="card tap daily lab" onClick={() => go(`lab/${picks.widget}`)}>
-        <div className="eyebrow">⚗ Эксперимент дня</div>
-        <div className="row" style={{ marginTop: 8 }}>
-          <div className="spacer">
-            <h3 style={{ margin: 0 }}>{widget.title}</h3>
-            <div className="small dim">{widget.description}</div>
-          </div>
-          <span className="faint">›</span>
-        </div>
-      </button>
-
-      <button className="link-row center" style={{ marginTop: 8 }} onClick={() => go('lab')}>
-        Все эксперименты ›
-      </button>
-
-      <h2>Мышление</h2>
-      <div className="grid3">
-        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('ask')}>
-          <div style={{ fontSize: 22 }}>?</div>
-          <div className="small">Мой вопрос</div>
+        <button className="link-row" onClick={() => go('me')}>
+          Свой вопрос, гипотезы, наставник, игра — в «Профиле» ›
         </button>
-        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('hypotheses')}>
-          <div style={{ fontSize: 22 }}>⚖</div>
-          <div className="small">Гипотезы</div>
-        </button>
-        <button className="card tap center" style={{ margin: 0 }} onClick={() => go('report')}>
-          <div style={{ fontSize: 22 }}>▤</div>
-          <div className="small">Неделя</div>
-        </button>
-      </div>
+      </details>
     </>
   );
 }

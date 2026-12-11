@@ -81,7 +81,23 @@ export const ALL_LESSONS: Lesson[] = Object.values(lessonModules).map((m) => ({ 
 export const FACTS: DailyFact[] = factsJson as DailyFact[];
 
 /** Шаблон программы: дни 1–30 (см. content/program.json). */
-export const PROGRAM_TEMPLATE: PlanDay[] = (programJson as { days: PlanDay[] }).days;
+export const PROGRAM_TEMPLATE: PlanDay[] = (programJson as { days: (PlanDay & { why?: string })[] }).days.map(({ why: _why, ...d }) => d);
+
+/** Этап пути: крупный шаг с ясным вопросом и причиной, зачем он нужен. */
+export interface PathStage {
+  id: string;
+  title: string;
+  /** Главный вопрос этапа. */
+  question: string;
+  /** Почему этап стоит здесь, а не раньше или позже. */
+  why: string;
+  dayIds: string[];
+}
+
+/** Этапы пути (content/program.json → stages). */
+export const PATH_STAGES: PathStage[] = (programJson as { stages?: PathStage[] }).stages ?? [];
+/** «Почему именно это сегодня» для каждого дня программы, по id дня. */
+export const DAY_WHY: Record<string, string> = Object.fromEntries((programJson as { days: { id: string; why?: string }[] }).days.filter((d) => d.why).map((d) => [d.id, d.why as string]));
 
 export const TOPIC_BY_ID: Record<string, Topic> = {};
 export const DISCIPLINE_BY_ID = {} as Record<DisciplineId, Discipline>;
@@ -126,7 +142,13 @@ export function findPrerequisiteCycle(topics: { id: string; prerequisites: strin
  * Проверка пакета вместе с уже подключённым содержимым: структура, ссылки, циклы.
  * Структурная проверка не доказывает научную верность — за неё отвечает поле status.
  */
-export function validatePack(pack: unknown, base: { topics: Topic[]; lessons: Lesson[] } = { topics: TOPICS, lessons: ALL_LESSONS }): string[] {
+export function validatePack(
+  pack: unknown,
+  base: { topics: Topic[]; lessons: Lesson[] } = {
+    topics: TOPICS,
+    lessons: ALL_LESSONS,
+  },
+): string[] {
   const errors: string[] = [];
   const p = pack as Partial<ContentPack>;
   if (!p || typeof p !== 'object') return ['Файл не похож на пакет содержимого.'];
@@ -148,7 +170,13 @@ export function validatePack(pack: unknown, base: { topics: Topic[]; lessons: Le
     if (![1, 2, 3].includes(t.difficulty)) errors.push(`Тема ${t.id}: difficulty 1–3.`);
     for (const pr of t.prerequisites ?? []) if (!known.has(pr)) errors.push(`Тема ${t.id}: неизвестная предпосылка ${pr}.`);
   }
-  const cycle = findPrerequisiteCycle([...baseTopics, ...(p.topics ?? []).map((t) => ({ id: t.id, prerequisites: t.prerequisites ?? [] }))]);
+  const cycle = findPrerequisiteCycle([
+    ...baseTopics,
+    ...(p.topics ?? []).map((t) => ({
+      id: t.id,
+      prerequisites: t.prerequisites ?? [],
+    })),
+  ]);
   if (cycle) errors.push(`Цикл в предпосылках: ${cycle.join(' → ')}.`);
 
   const qIds = new Set(base.lessons.filter((l) => l.pack !== p.id).flatMap((l) => [...l.quiz.map((q) => q.id), ...l.blocks.flatMap((b) => (b.type === 'check' ? [b.question.id] : []))]));

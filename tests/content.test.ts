@@ -128,3 +128,31 @@ describe('30-дневная программа', () => {
     expect(plan.at(-1)?.kind).toBe('checkpoint');
   });
 });
+
+describe('путь (1.2)', () => {
+  it('каждый день программы — в одном этапе и с объяснением «почему сейчас»', async () => {
+    const { PATH_STAGES, pathPosition } = await import('../src/content/path');
+    const plan = initialPlan();
+    expect(PATH_STAGES).toHaveLength(4);
+    const all = PATH_STAGES.flatMap((s) => s.dayIds);
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual(plan.map((d) => d.id).sort());
+    for (const d of plan) {
+      const pos = pathPosition(plan, d);
+      expect(pos?.why, d.id).toBeTruthy();
+      expect(pos!.why!.length, d.id).toBeGreaterThan(30);
+    }
+    // В память плана пояснения не копируются: они остаются содержимым.
+    expect(plan.some((d) => 'why' in d)).toBe(false);
+  });
+
+  it('день, добавленный адаптацией, попадает в этап предыдущего дня', async () => {
+    const { pathPosition } = await import('../src/content/path');
+    const plan = initialPlan();
+    const extra = { id: 'micro-x', day: 9, kind: 'micro' as const, title: 'x', topicIds: [], addedBy: 'adaptive' as const };
+    plan.splice(8, 0, extra);
+    const pos = pathPosition(plan, extra);
+    expect(pos?.stage.id).toBe(pathPosition(plan, plan[7])?.stage.id);
+    expect(pos?.why).toMatch(/пробел/);
+  });
+});

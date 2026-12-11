@@ -1,6 +1,7 @@
 import { useMemory } from './ui/MemoryContext';
 import { useRoute, go } from './ui/router';
 import { Starfield } from './ui/Starfield';
+import { MORE } from './ui/sections';
 import { Onboarding } from './features/onboarding/Onboarding';
 import { Today } from './features/today/Today';
 import { KnowledgeMap } from './features/map/KnowledgeMap';
@@ -24,24 +25,11 @@ import { useEffect } from 'react';
 import { applyTextSize } from './core/personal';
 import type { LessonMode } from './core/types';
 
+/** Три вкладки: путь, карта, профиль. Всё остальное — в «Профиле» (на компьютере — в свёрнутом «Ещё»). */
 const TABS = [
   { id: 'today', label: 'Сегодня', ico: '✦' },
   { id: 'map', label: 'Карта', ico: '◎' },
-  { id: 'game', label: 'Игра', ico: '◆' },
-  { id: 'tutor', label: 'Наставник', ico: '✧' },
   { id: 'me', label: 'Профиль', ico: '◈' },
-] as const;
-
-/** Дополнительные разделы: на компьютере видны в боковом меню сразу. */
-const MORE = [
-  { id: 'program', label: 'Программа 30 дней' },
-  { id: 'review', label: 'Повторение' },
-  { id: 'lab', label: 'Лаборатория' },
-  { id: 'ask', label: 'Мой вопрос' },
-  { id: 'hypotheses', label: 'Гипотезы' },
-  { id: 'report', label: 'Отчёт за неделю' },
-  { id: 'knows', label: 'Что GENESIS знает обо мне' },
-  { id: 'guide', label: 'Как устроен GENESIS' },
 ] as const;
 
 /** Боковое меню для широкого экрана (на телефоне скрыто, там нижние вкладки). */
@@ -60,11 +48,14 @@ function Sidebar({ active, section }: { active: string; section: string }) {
         </button>
       ))}
       <div className="side-sep" />
-      {MORE.map((t) => (
-        <button key={t.id} className={`side-item small ${section === t.id ? 'active' : ''}`} onClick={() => go(t.id)}>
-          {t.label}
-        </button>
-      ))}
+      <details className="side-more" open={MORE.some((t) => t.id === section)}>
+        <summary className="side-item small">Ещё</summary>
+        {MORE.map((t) => (
+          <button key={t.id} className={`side-item small ${section === t.id ? 'active' : ''}`} onClick={() => go(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </details>
       <SyncBadge />
       <div className="side-hint">Клавиши в уроке: Enter или → — дальше, ← — назад, 1–4 — вариант ответа</div>
     </nav>
@@ -197,7 +188,7 @@ export function App() {
       screen = <Today />;
   }
 
-  const activeTab = section === 'topic' ? 'map' : section === 'program' || section === 'lab' || section === 'guide' || section === 'ask' || section === 'hypotheses' || section === 'report' ? 'today' : section === 'knows' ? 'me' : section;
+  const activeTab = section === 'topic' ? 'map' : section === 'program' ? 'today' : MORE.some((t) => t.id === section) ? 'me' : section;
 
   return (
     <div className={`app with-side ${reduce ? 'reduce-motion' : ''}`}>

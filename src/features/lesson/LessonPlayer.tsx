@@ -7,6 +7,7 @@ import { go } from '../../ui/router';
 import { BlockView, ChoiceQuestionView } from './BlockView';
 import { recordQuiz, recordAnswer, recordQuestion, recordProblem, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
 import { QuizResult } from './QuizResult';
+import { whyForLesson, PATH_STAGES } from '../../content/path';
 
 interface Props {
   lessonId: string;
@@ -35,13 +36,13 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
   const [askOpen, setAskOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // Время урока по умолчанию — из профиля: без лишнего выбора на входе. Сменить можно на первом шаге.
+  const [choosing, setChoosing] = useState(false);
 
-  const effectiveMode = mode ?? (unfinished?.mode as LessonMode | undefined);
+  const effectiveMode: LessonMode | undefined = choosing ? undefined : (mode ?? (unfinished?.mode as LessonMode | undefined) ?? memory.profile.preferredMode);
+  const pos = useMemo(() => (isReview ? undefined : whyForLesson(memory.plan, lessonId)), [memory.plan, lessonId, isReview]);
   const blocks = useMemo(() => (lesson && effectiveMode ? lesson.blocks.filter((b) => MODE_INFO[effectiveMode].levels.includes(b.level)) : []), [lesson, effectiveMode]);
-  const quiz = useMemo(
-    () => (lesson && effectiveMode ? pickQuiz(lesson.quiz, isReview ? 3 : MODE_INFO[effectiveMode].quizSize, !!isReview || attempt > 0) : []),
-    [lesson, effectiveMode, isReview, attempt],
-  );
+  const quiz = useMemo(() => (lesson && effectiveMode ? pickQuiz(lesson.quiz, isReview ? 3 : MODE_INFO[effectiveMode].quizSize, !!isReview || attempt > 0) : []), [lesson, effectiveMode, isReview, attempt]);
 
   if (!lesson) {
     return (
@@ -65,7 +66,13 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
           {lesson.contentVersion ? ` · версия ${lesson.contentVersion}` : ''}
         </span>
         {unfinished && (
-          <button className="card tap glow" onClick={() => setMode(unfinished.mode)}>
+          <button
+            className="card tap glow"
+            onClick={() => {
+              setChoosing(false);
+              setMode(unfinished.mode);
+            }}
+          >
             <div style={{ fontWeight: 600 }}>▶ Продолжить с места остановки</div>
             <div className="small dim">{MODE_INFO[unfinished.mode].title}</div>
           </button>
@@ -78,6 +85,7 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
               className="card tap"
               onClick={() => {
                 setStep(0);
+                setChoosing(false);
                 setMode(m);
               }}
             >
@@ -157,10 +165,23 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
       </div>
       {phase !== 'result' && (
         <div className="step-meta">
-          <span>
-            {phase === 'blocks' ? `Шаг ${step + 1} из ${blocks.length}` : `Проверка: вопрос ${quizIdx + 1} из ${quiz.length}`}
-          </span>
-          <span>≈ {Math.max(1, Math.round(MODE_INFO[effectiveMode].minutes * (1 - progress)))} мин осталось</span>
+          <span>{phase === 'blocks' ? `Шаг ${step + 1} из ${blocks.length}` : `Проверка: вопрос ${quizIdx + 1} из ${quiz.length}`}</span>
+          {phase === 'blocks' && step === 0 && !isReview ? (
+            <button className="lesson-time" onClick={() => setChoosing(true)} aria-label="Сменить время урока">
+              ⏱ {MODE_INFO[effectiveMode].minutes} мин · сменить
+            </button>
+          ) : (
+            <span>≈ {Math.max(1, Math.round(MODE_INFO[effectiveMode].minutes * (1 - progress)))} мин осталось</span>
+          )}
+        </div>
+      )}
+
+      {phase === 'blocks' && step === 0 && pos?.why && (
+        <div className="why-line">
+          <b style={{ color: 'var(--text)' }}>
+            Этап {pos.stageNumber} из {PATH_STAGES.length} · {pos.stage.title}.
+          </b>{' '}
+          {pos.why}
         </div>
       )}
 
@@ -177,7 +198,14 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
           saved={savedBlocks[step]}
           onExplain={(text, covered, totalIdeas) => {
             const res = update((m) =>
-              recordAnswer(m, { lessonId: lesson.id, kind: 'explanation', prompt: block.type === 'explain' ? block.prompt : '', text, keyIdeasCovered: covered, keyIdeasTotal: totalIdeas }),
+              recordAnswer(m, {
+                lessonId: lesson.id,
+                kind: 'explanation',
+                prompt: block.type === 'explain' ? block.prompt : '',
+                text,
+                keyIdeasCovered: covered,
+                keyIdeasTotal: totalIdeas,
+              }),
             );
             if (res.redacted.length) toast(`Скрыто перед сохранением: ${res.redacted.join(', ')}`);
             if (covered < Math.ceil(totalIdeas / 2)) toast('Сохранено. Попробуй позже раскрыть больше ключевых идей — тогда объяснение засчитается.');
@@ -188,7 +216,14 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
             setSavedBlocks((s) => ({ ...s, [step]: true }));
           }}
           onTask={(text) => {
-            const res = update((m) => recordAnswer(m, { lessonId: lesson.id, kind: 'task', prompt: block.type === 'task' ? block.prompt : '', text }));
+            const res = update((m) =>
+              recordAnswer(m, {
+                lessonId: lesson.id,
+                kind: 'task',
+                prompt: block.type === 'task' ? block.prompt : '',
+                text,
+              }),
+            );
             if (res.redacted.length) toast(`Скрыто перед сохранением: ${res.redacted.join(', ')}`);
             setSavedBlocks((s) => ({ ...s, [step]: true }));
           }}
@@ -261,7 +296,14 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
             onClick={() => {
               const q = saveQuestion();
               if (q) {
-                sessionStorage.setItem('genesis-detour', JSON.stringify({ question: q.text, lessonId: lesson.id, mode: effectiveMode }));
+                sessionStorage.setItem(
+                  'genesis-detour',
+                  JSON.stringify({
+                    question: q.text,
+                    lessonId: lesson.id,
+                    mode: effectiveMode,
+                  }),
+                );
                 go('tutor');
               }
             }}
