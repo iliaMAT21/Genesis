@@ -1,0 +1,32 @@
+/* ── Наставник рядом: одна кнопка на любом экране ── */
+.mentor-fab {
+  position: fixed; right: 16px; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 14px); z-index: 18;
+  width: 52px; height: 52px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 22px; color: #fff;
+  background: radial-gradient(circle at 35% 30%, #8f84ff, #4a3fd1 60%, #23206b);
+  border: 1px solid rgba(200, 210, 255, 0.35);
+  box-shadow: 0 8px 24px rgba(60, 50, 200, 0.45), 0 0 0 4px rgba(139, 124, 255, 0.12);
+}
+.mentor-fab:active { transform: scale(0.94); }
+/* В уроке и на экранах без вкладок — над нижней панелью с кнопкой «Дальше». */
+.mentor-fab.raised { bottom: calc(var(--safe-bottom) + 84px); }
+.mentor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.mentor-head .eyebrow { display: flex; align-items: center; gap: 8px; }
+.mentor-where { margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mentor-chat { max-height: 46vh; overflow-y: auto; padding: 2px 0; }
+.mentor-chat:empty { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chip { min-height: 36px; padding: 7px 13px; border-radius: 999px; font-size: 14px; background: rgba(139, 124, 255, 0.12); border: 1px solid rgba(139, 124, 255, 0.35); color: var(--text); text-align: left; }
+.mentor-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.mentor-links { display: flex; gap: 6px; margin-left: auto; }
+.screen.with-fab { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 84px); }
+
+@media (min-width: 1000px) {
+  .mentor-fab { bottom: 28px; right: 28px; }
+  .mentor-fab.raised { bottom: 96px; }
+  .screen.with-fab { padding-bottom: 100px; }
+}
+
+/* Метка «не ИИ» — отдельной строкой над ответом. */
+.mentor-chat .bubble .tag.demo { display: flex; width: fit-content; }

@@ -9,6 +9,7 @@ import { TopicScreen } from './features/map/TopicScreen';
 import { LessonPlayer } from './features/lesson/LessonPlayer';
 import { Lab } from './features/lab/Lab';
 import { Tutor } from './features/tutor/Tutor';
+import { MentorDock } from './features/tutor/MentorDock';
 import { Profile } from './features/profile/Profile';
 import { Review } from './features/review/Review';
 import { Program } from './features/program/Program';
@@ -103,6 +104,23 @@ function useKeyboardNav() {
   }, []);
 }
 
+/** Что наставник знает об экране, если экран сам ничего не сообщил. */
+const SECTION_LABEL: Record<string, string> = {
+  today: 'Главный экран «Сегодня»',
+  map: 'Карта знаний',
+  me: 'Профиль',
+  lab: 'Лаборатория',
+  review: 'Повторение',
+  program: 'Весь путь: 30 дней',
+  game: 'Игра',
+  blitz: 'Игра: блиц',
+  guide: 'Как устроен GENESIS',
+  ask: 'Мой вопрос',
+  hypotheses: 'Гипотезы',
+  report: 'Отчёт за неделю',
+  knows: 'Что GENESIS знает обо мне',
+};
+
 const MODES: LessonMode[] = ['quick', 'break', 'standard', 'deep'];
 
 export function App() {
@@ -194,9 +212,10 @@ export function App() {
     <div className={`app with-side ${reduce ? 'reduce-motion' : ''}`}>
       <Starfield still={reduce} />
       <Sidebar active={activeTab} section={section} />
-      <main className={`screen ${showTabs ? '' : 'no-tabbar'}`} key={route.path.join('/')}>
+      <main className={`screen ${showTabs ? '' : 'no-tabbar'} ${section !== 'tutor' ? 'with-fab' : ''}`} key={route.path.join('/')}>
         {screen}
       </main>
+      {section !== 'tutor' && <MentorDock raised={!showTabs} fallbackWhere={SECTION_LABEL[section] ?? SECTION_LABEL.today} />}
       {showTabs && (
         <nav className="tabbar" aria-label="Разделы">
           <div className="tabbar-inner">

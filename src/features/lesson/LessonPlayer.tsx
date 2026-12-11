@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { MODE_INFO, CONTENT_STATUS_LABEL, type ChoiceQuestion, type LessonMode } from '../../core/types';
 import { useMemory } from '../../ui/MemoryContext';
-import { TopBar, Sheet } from '../../ui/components';
+import { TopBar } from '../../ui/components';
+import { useScreenInfo } from '../../ui/screenContext';
+import { describeBlock, describeQuizQuestion, describeChoice, type ScreenInfo } from '../../core/ai/screen';
 import { go } from '../../ui/router';
 import { BlockView, ChoiceQuestionView } from './BlockView';
-import { recordQuiz, recordAnswer, recordQuestion, recordProblem, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
+import { recordQuiz, recordAnswer, recordProblem, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
 import { QuizResult } from './QuizResult';
 import { whyForLesson, PATH_STAGES } from '../../content/path';
 
@@ -33,8 +35,6 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [outcome, setOutcome] = useState<QuizOutcome | null>(null);
-  const [askOpen, setAskOpen] = useState(false);
-  const [question, setQuestion] = useState('');
   const [attempt, setAttempt] = useState(0);
   // Время урока по умолчанию — из профиля: без лишнего выбора на входе. Сменить можно на первом шаге.
   const [choosing, setChoosing] = useState(false);
@@ -43,6 +43,26 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
   const pos = useMemo(() => (isReview ? undefined : whyForLesson(memory.plan, lessonId)), [memory.plan, lessonId, isReview]);
   const blocks = useMemo(() => (lesson && effectiveMode ? lesson.blocks.filter((b) => MODE_INFO[effectiveMode].levels.includes(b.level)) : []), [lesson, effectiveMode]);
   const quiz = useMemo(() => (lesson && effectiveMode ? pickQuiz(lesson.quiz, isReview ? 3 : MODE_INFO[effectiveMode].quizSize, !!isReview || attempt > 0) : []), [lesson, effectiveMode, isReview, attempt]);
+
+  // Наставник видит текущий шаг урока: текст блока, вопрос, ответ ученика (правильный ответ — только после попытки).
+  const screenInfo = useMemo((): ScreenInfo | null => {
+    if (!lesson || !effectiveMode) return lesson ? { where: `Урок «${lesson.title}» · выбор времени урока`, lessonId: lesson.id, topicId: lesson.topicId } : null;
+    const base = { lessonId: lesson.id, topicId: lesson.topicId };
+    if (phase === 'blocks' && blocks[step]) {
+      const b = blocks[step];
+      return { ...base, where: `Урок «${lesson.title}» · шаг ${step + 1} из ${blocks.length}`, ...describeBlock(b, { chosen: b.type === 'check' ? checks[b.question.id] : undefined, solved: !!savedBlocks[step] }) };
+    }
+    if (phase === 'quiz' && quiz[quizIdx]) return { ...base, where: `Урок «${lesson.title}» · итоговая проверка, вопрос ${quizIdx + 1} из ${quiz.length}`, ...describeQuizQuestion(quiz[quizIdx]) };
+    if (phase === 'result' && outcome)
+      return {
+        ...base,
+        where: `Урок «${lesson.title}» · результат проверки`,
+        content: `Результат: ${outcome.correct} из ${outcome.total}.${outcome.wrong.length ? '\nОшибки:\n' + outcome.wrong.map((w) => `${w.question.prompt} — ${describeChoice(w.question, w.chosen)}`).join('\n') : ''}`,
+        suggestions: outcome.wrong.length ? ['Разбери мою ошибку', 'Объясни главную идею по-другому'] : ['Что изучить дальше?', 'Где это применить на практике?'],
+      };
+    return { ...base, where: `Урок «${lesson.title}»` };
+  }, [lesson, effectiveMode, phase, blocks, step, checks, savedBlocks, quiz, quizIdx, outcome]);
+  useScreenInfo(screenInfo, JSON.stringify(screenInfo));
 
   if (!lesson) {
     return (
@@ -140,13 +160,6 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
     window.scrollTo({ top: 0 });
   };
 
-  const saveQuestion = () => {
-    const res = update((m) => recordQuestion(m, question, lesson.topicId));
-    if (res.redacted.length) toast(`Скрыто перед сохранением: ${res.redacted.join(', ')}`);
-    setAskOpen(false);
-    return res.question;
-  };
-
   const blockIsGate = block && block.type === 'check' && checks[block.question.id] === undefined;
 
   return (
@@ -154,11 +167,6 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
       <TopBar
         title={lesson.title}
         onBack={() => go('today')}
-        right={
-          <button className="icon-btn" aria-label="Задать вопрос" onClick={() => setAskOpen(true)}>
-            ?
-          </button>
-        }
       />
       <div className="progress" style={{ marginBottom: 20 }}>
         <i style={{ width: `${progress * 100}%` }} />
@@ -285,44 +293,6 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
         </div>
       )}
 
-      <Sheet open={askOpen} onClose={() => setAskOpen(false)}>
-        <h3>Возник вопрос?</h3>
-        <p className="dim small">Любопытство — главный двигатель. Вопрос сохранится в памяти и повлияет на следующие уроки.</p>
-        <textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Например: а почему свет вообще имеет скорость?" autoFocus />
-        <div className="stack" style={{ marginTop: 10 }}>
-          <button
-            className="btn primary block"
-            disabled={question.trim().length < 3}
-            onClick={() => {
-              const q = saveQuestion();
-              if (q) {
-                sessionStorage.setItem(
-                  'genesis-detour',
-                  JSON.stringify({
-                    question: q.text,
-                    lessonId: lesson.id,
-                    mode: effectiveMode,
-                  }),
-                );
-                go('tutor');
-              }
-            }}
-          >
-            Исследовать сейчас с наставником
-          </button>
-          <button
-            className="btn block"
-            disabled={question.trim().length < 3}
-            onClick={() => {
-              saveQuestion();
-              setQuestion('');
-              toast('Вопрос сохранён. Вернёмся к нему позже.');
-            }}
-          >
-            Сохранить и продолжить урок
-          </button>
-        </div>
-      </Sheet>
     </>
   );
 }

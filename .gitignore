@@ -6,3 +6,5 @@ mobile-shots/
 .env
 .env.*
 full-shots/
+server/.usage.json
+!.env.example

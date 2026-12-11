@@ -1,13 +1,9 @@
-import { forget } from '../../core/sync/merge';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { createTutor, aiAvailability, type TutorIntent } from '../../core/ai/tutor';
-import { buildTutorContext } from '../../core/ai/context';
-import { recordQuestion, uid } from '../../core/learning/engine';
-import { sanitizeForStorage } from '../../core/memory/privacy';
-import type { ChatMessage } from '../../core/memory/schema';
+import type { TutorIntent } from '../../core/ai/tutor';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { go } from '../../ui/router';
+import { useTutorChat, bubbleText } from './useTutorChat';
 
 interface Detour {
   question: string;
@@ -17,14 +13,9 @@ interface Detour {
 }
 
 export function Tutor() {
-  const { memory, update, toast } = useMemory();
-  const tutor = useMemo(() => createTutor(memory.settings, memory.aiUsage), [memory.settings, memory.aiUsage]);
-  const availability = aiAvailability(memory.settings, memory.aiUsage);
-  // Переписка показывается из памяти (если хранение разрешено) или из локального состояния сессии.
-  const [sessionChat, setSessionChat] = useState<ChatMessage[]>([]);
-  const chat = memory.consent.storeChat ? memory.chat : sessionChat;
+  const { memory } = useMemory();
+  const { chat, busy, send: sendChat, clear, tutor, availability } = useTutorChat();
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
   const [detour, setDetour] = useState<Detour | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -33,44 +24,11 @@ export function Tutor() {
     endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [chat.length, busy]);
 
-  const pushMessage = (msg: ChatMessage) => {
-    if (memory.consent.storeChat) {
-      update((m) => {
-        m.chat.push(msg);
-        if (m.chat.length > 300) m.chat.splice(0, m.chat.length - 300);
-      });
-    } else setSessionChat((c) => [...c, msg]);
-  };
-
   const send = async (raw: string, intent: TutorIntent = 'chat', saveAsQuestion = true) => {
-    const text = raw.trim();
-    if (!text || busy) return;
-    const clean = sanitizeForStorage(text, memory.consent.storeSensitive);
-    if (clean.redacted.length) toast(`Скрыто перед отправкой: ${clean.redacted.join(', ')}`);
-    const userMsg: ChatMessage = { id: uid('m'), role: 'user', text: clean.text, date: new Date().toISOString() };
-    pushMessage(userMsg);
-    if (saveAsQuestion && text.includes('?')) update((m) => recordQuestion(m, clean.text));
+    if (!raw.trim() || busy) return;
     setInput('');
-    setBusy(true);
-    try {
-      const lesson = detour?.lessonId ? { id: detour.lessonId, title: LESSON_BY_ID[detour.lessonId]?.title ?? '' } : undefined;
-      // ИИ получает только нужный срез памяти и только с согласия.
-      const context = memory.consent.shareProfileWithAI || tutor.kind === 'demo' ? buildTutorContext(memory, lesson, new Date(), { minimal: tutor.kind === 'remote' }) : null;
-      const reply = await tutor.reply([...chat, userMsg], context, intent);
-      if (tutor.kind === 'remote') {
-        update((m) => {
-          m.aiUsage.push({ date: new Date().toISOString(), intent, ok: !reply.fallbackReason, inputTokens: reply.usage?.inputTokens, outputTokens: reply.usage?.outputTokens });
-          if (m.aiUsage.length > 2000) m.aiUsage.splice(0, m.aiUsage.length - 2000);
-        });
-      }
-      const msg: ChatMessage = { id: uid('m'), role: 'tutor', text: reply.text, date: new Date().toISOString(), demo: reply.demo };
-      pushMessage(msg);
-    } catch (e) {
-      const err = e instanceof Error ? e.message : String(e);
-      pushMessage({ id: uid('m'), role: 'tutor', text: `Не удалось связаться с ИИ-сервером: ${err}. Проверь адрес и токен в разделе «Профиль → ИИ-наставник». Вопрос сохранён.`, date: new Date().toISOString(), demo: true });
-    } finally {
-      setBusy(false);
-    }
+    const lesson = detour?.lessonId ? { id: detour.lessonId, title: LESSON_BY_ID[detour.lessonId]?.title ?? '' } : undefined;
+    await sendChat(raw, { intent, saveAsQuestion, lesson });
   };
 
   // Вопрос-отступление из урока или карты.
@@ -126,7 +84,7 @@ export function Tutor() {
         {chat.map((m) => (
           <div key={m.id} className={`bubble ${m.role}`}>
             {m.role === 'tutor' && m.demo && <div className="tag demo" style={{ marginBottom: 6 }}>не ИИ</div>}
-            {m.role === 'tutor' && m.demo ? m.text.split('\n\n').slice(1).join('\n\n') || m.text : m.text}
+            {bubbleText(m)}
           </div>
         ))}
         {busy && (
@@ -170,13 +128,7 @@ export function Tutor() {
         <button
           className="btn ghost small"
           style={{ marginTop: 10 }}
-          onClick={() => {
-            if (memory.consent.storeChat) update((m) => {
-                for (const c of m.chat) forget(m, c.id);
-                m.chat = [];
-              });
-            else setSessionChat([]);
-          }}
+          onClick={clear}
         >
           Очистить переписку
         </button>

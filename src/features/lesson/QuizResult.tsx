@@ -1,3 +1,4 @@
+import { openMentor } from '../../ui/screenContext';
 import type { Lesson } from '../../core/types';
 import type { QuizOutcome } from '../../core/learning/engine';
 import { MASTERY_LABEL } from '../../core/learning/mastery';
@@ -67,8 +68,7 @@ export function QuizResult({ lesson, outcome, onRetry }: { lesson: Lesson; outco
           <button
             className="btn block"
             onClick={() => {
-              sessionStorage.setItem('genesis-detour', JSON.stringify({ intent: 'explain-differently', lessonId: lesson.id, question: `Я не до конца понял урок «${lesson.title}». Объясни главную идею по-другому.` }));
-              go('tutor');
+              openMentor({ intent: 'explain-differently', question: `Я не до конца понял урок «${lesson.title}». Объясни главную идею по-другому.` });
             }}
           >
             Разобрать с наставником
