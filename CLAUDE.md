@@ -3,7 +3,7 @@
 Персональное образовательное PWA для iPhone. Пользователь пишет по-русски — интерфейс, контент, документация и комментарии в коде на русском.
 
 ## Команды
-- `npm run dev` — разработка; `npm test` — vitest (140 тестов); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
+- `npm run dev` — разработка; `npm test` — vitest (141 тест); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
 - `npm run check:mobile` — Playwright на экране 393×852 @3x: скриншоты в `mobile-shots/`, ошибки консоли, горизонтальный скролл, кнопки < 30px, офлайн. Нужен Chrome (`CHROME_PATH`).
 - `npm run icons` — PNG-иконки из `public/icons/icon.svg`.
 - Сервер ИИ: `cd server && npm install && node index.mjs` (env — `server/.env.example`).
@@ -15,7 +15,7 @@
 - Блоки урока имеют `level`: core (5 мин) / standard (10–20 мин) / deep (60 мин) — `MODE_INFO` в `core/types.ts`.
 - Вопросы теста: у неверных вариантов `misconception` (идёт в память), у вопроса `gapTopic` → микроурок (должен существовать урок с этим `topicId`).
 - Память — один документ в IndexedDB (`core/memory/db.ts`); схема `core/memory/schema.ts`. Меняя схему, увеличить `MEMORY_SCHEMA_VERSION` и дописать `migrateMemory`.
-- Путь (1.2): `program.json` → `stages` (4 этапа) и `days[].why` («почему сейчас»), логика — `src/content/path.ts`. Новый день программы — обязательно с `why` и в `dayIds` этапа (тест проверит). Принцип UI: на «Сегодня» один шаг; второстепенное — свёрнуто или в «Профиле» (`ui/sections.ts`), вкладок три.
+- Путь (1.2): `program.json` → `stages` (4 этапа) и `days[].why` («почему сейчас»), логика — `src/content/path.ts`. Новый день программы — обязательно с `why` и в `dayIds` этапа (тест проверит). Принцип UI: на «Сегодня» один шаг; второстепенное — свёрнуто или в «Профиле» (`ui/sections.ts`: `LEARN`). Вкладок четыре: Сегодня, Карта, Профиль (учёба и память), Настройки (служебное: ИИ, синхронизация, копии, вид, приватность — `features/profile/Settings.tsx`). Разделы в Профиле и Настройках — строки `Fold` (`ui/components.tsx`) в `card group`, раскрываются на месте.
 - Маршруты — hash (`ui/router.ts`). На ширине ≥1000px — боковое меню (`Sidebar` в App.tsx), нижние вкладки скрыты.
 - Наставник на любом экране: `MentorDock` (кнопка ✦ + шторка) в App.tsx; экран сообщает, что на нём, через `useScreenInfo` (`ui/screenContext.ts`), описание блоков — `core/ai/screen.ts`. Правильный ответ в срез — только после попытки ученика. Позвать наставника с вопросом из кода — `openMentor({ question, intent })`.
 - Синхронизация: `core/sync/merge.ts` (объединение без потерь, tombstones — удаляя запись, вызывать `forget`), `core/sync/gist.ts` (секретный gist), оркестрация в `ui/MemoryContext.tsx`.

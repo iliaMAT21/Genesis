@@ -201,7 +201,7 @@ export function Today() {
         </button>
 
         <button className="link-row" onClick={() => go('me')}>
-          Свой вопрос, гипотезы, наставник, игра — в «Профиле» ›
+          Свой вопрос, гипотезы, отчёт за неделю — в «Профиле» ›
         </button>
       </details>
     </>

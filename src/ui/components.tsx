@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { ClaimKind, MasteryState } from '../core/types';
 import { MASTERY_LABEL } from '../core/learning/mastery';
 import { back } from './router';
+import '../styles/groups.css';
 
 export function TopBar({ title, right, onBack }: { title?: string; right?: ReactNode; onBack?: () => void }) {
   return (
@@ -110,4 +111,17 @@ export function formatDate(iso: string) {
 
 export function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+/** Строка-раздел, раскрывающаяся на месте. Ставить внутри <div className="card group">. */
+export function Fold({ title, meta, children, open }: { title: string; meta?: ReactNode; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="fold" open={open}>
+      <summary>
+        <span>{title}</span>
+        <span className="fold-meta">{meta}</span>
+      </summary>
+      <div className="fold-body">{children}</div>
+    </details>
+  );
 }

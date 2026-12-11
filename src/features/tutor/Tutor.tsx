@@ -60,8 +60,8 @@ export function Tutor() {
           <span className="tag demo">Локальный режим · не ИИ</span>
           <p className="small dim" style={{ margin: '8px 0 0' }}>
             {availability.reason} Ответы — это поиск по материалам уроков на устройстве, а не искусственный интеллект. Обучение полностью работает и так. Подключить ИИ-наставника можно в разделе{' '}
-            <a href="#/me" onClick={(e) => (e.preventDefault(), go('me'))}>
-              «Профиль → ИИ-наставник»
+            <a href="#/settings" onClick={(e) => (e.preventDefault(), go('settings'))}>
+              «Настройки → ИИ-наставник»
             </a>
             .
           </p>

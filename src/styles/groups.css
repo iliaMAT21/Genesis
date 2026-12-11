@@ -1,0 +1,12 @@
+/* Сгруппированные списки «Профиля» и «Настроек»: строки в одной карточке, раскрываются на месте. */
+.group { padding: 4px 16px; }
+.group > .fold { border-bottom: 1px solid var(--border); }
+.group > .fold:last-child, .group > .section-row:last-child { border-bottom: none; }
+.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; font-size: 15.5px; color: var(--text); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .fold-meta { color: var(--text-faint); font-size: 14px; white-space: nowrap; }
+.fold > summary .fold-meta::after { content: '›'; display: inline-block; margin-left: 6px; transition: transform 0.2s var(--ease, ease); }
+.fold[open] > summary .fold-meta::after { transform: rotate(90deg); }
+.fold > .fold-body { padding: 2px 0 16px; }
+.fold > .fold-body > .card { margin: 0; background: transparent; border: none; padding: 0; box-shadow: none; }
+.group-title { margin: 22px 4px 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
