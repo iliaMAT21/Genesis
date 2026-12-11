@@ -1,6 +1,7 @@
 import type { ChatMessage, Settings } from '../memory/schema';
 import type { TutorContext } from './context';
-import { ALL_LESSONS } from '../../content/lessons';
+import { ALL_LESSONS, LESSON_BY_ID } from '../../content/lessons';
+import type { ScreenInfo } from './screen';
 import { EIGHT_QUESTIONS, type EightKey, type Lesson } from '../types';
 
 /**
@@ -39,6 +40,8 @@ export class RemoteTutor implements TutorProvider {
     const url = this.settings.aiServerUrl.replace(/\/+$/, '') + '/api/tutor';
     const res = await fetch(url, {
       method: 'POST',
+      // Бесплатный хостинг «засыпает»: первый запрос после паузы может идти около минуты.
+      signal: timeoutSignal(TUTOR_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         ...(this.settings.aiAccessToken ? { Authorization: `Bearer ${this.settings.aiAccessToken}` } : {}),
@@ -68,16 +71,39 @@ export interface ServerStatus {
   ok: boolean;
   model?: string;
   models?: string[];
-  usage?: { month: string; used: number; cap: number };
+  /** spentUsd/budgetUsd — оценка расходов сервера за месяц и его бюджет (0 — без бюджета). */
+  usage?: { month: string; used: number; cap: number; spentUsd?: number; budgetUsd?: number };
   error?: string;
+}
+
+const TUTOR_TIMEOUT_MS = 150_000;
+const HEALTH_TIMEOUT_MS = 90_000;
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined;
+}
+
+/** Разбудить «уснувший» сервер заранее (без ожидания результата), чтобы первый вопрос не ждал минуту. */
+export function wakeServer(url: string): void {
+  if (!/^https?:\/\//.test(url.trim())) return;
+  fetch(url.trim().replace(/\/+$/, '') + '/healthz', { signal: timeoutSignal(HEALTH_TIMEOUT_MS) }).catch(() => undefined);
 }
 
 export async function checkServer(url: string, token: string): Promise<ServerStatus> {
   try {
     const res = await fetch(url.replace(/\/+$/, '') + '/api/health', {
+      signal: timeoutSignal(HEALTH_TIMEOUT_MS),
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.json()).error ?? '';
+      } catch {
+        /* не JSON */
+      }
+      return { ok: false, error: detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}` };
+    }
     const data = await res.json();
     return { ok: !!data.ok, model: data.model, models: Array.isArray(data.models) ? data.models : data.model ? [data.model] : [], usage: data.usage, error: data.ok ? undefined : data.error };
   } catch (e) {
@@ -137,8 +163,13 @@ export class DemoTutor implements TutorProvider {
   async reply(history: ChatMessage[], context: TutorContext | null): Promise<TutorReply> {
     const last = [...history].reverse().find((m) => m.role === 'user');
     const text = last?.text ?? '';
-    const hits = searchLessons(text, 1);
     const prefix = 'Локальный режим (это не ИИ): я ищу совпадения в материалах уроков и не понимаю вопрос по-настоящему.';
+    const screen = context?.screen;
+    const help = screen ? screenHelp(text, screen) : null;
+    if (help) return { demo: true, lessonId: help.lessonId, text: `${prefix}\n\n${help.text}` };
+    // Совпадения из урока, открытого на экране, важнее остальных.
+    const found = searchLessons(text, 5);
+    const hits = [...found.filter((h) => h.lesson.id === screen?.lessonId), ...found.filter((h) => h.lesson.id !== screen?.lessonId)].slice(0, 1);
 
     if (!hits.length) {
       const next = context?.nextStep ? `\n\nПока могу предложить следующий шаг маршрута — ${context.nextStep}.` : '';
@@ -156,6 +187,42 @@ export class DemoTutor implements TutorProvider {
       text: `${prefix}\n\nПохожий фрагмент из урока «${hit.lesson.title}» (${hit.label}):\n«${hit.text}»${question}`,
     };
   }
+}
+
+/**
+ * Локальная помощь «про этот экран»: подсказка к задаче, другой взгляд из того же урока, «зачем».
+ * Ответ на вопрос проверки никогда не выдаётся — только наводка.
+ */
+export function screenHelp(query: string, screen: ScreenInfo): { text: string; lessonId?: string } | null {
+  const q = query.toLowerCase();
+  const lesson = screen.lessonId ? LESSON_BY_ID[screen.lessonId] : undefined;
+  if (/подсказ|намекни|с чего начать|не получается|застрял/.test(q)) {
+    if (screen.hints?.length) {
+      const more = screen.hints.length > 1 ? `\n\nЕсли не поможет — у задачи есть ещё ${screen.hints.length - 1} подсказк${screen.hints.length - 1 === 1 ? 'а' : 'и'} (кнопка «Подсказка» под ней).` : '';
+      return { lessonId: lesson?.id, text: `Подсказка: ${screen.hints[0]}${more}` };
+    }
+    if (screen.exam)
+      return {
+        lessonId: lesson?.id,
+        text: 'Ответ я не назову — так ты его не запомнишь. Попробуй так: перескажи вопрос своими словами, затем вычеркни варианты, которые точно противоречат тому, что было в уроке. Из оставшихся выбери тот, который ты сможешь объяснить.',
+      };
+  }
+  if (!lesson) return null;
+  const eight = lesson.blocks.find((b) => b.type === 'eight');
+  const answers = eight && eight.type === 'eight' ? eight.answers : {};
+  const notOnScreen = (t: string) => !screen.content?.includes(t.slice(0, 60));
+  if (/зачем|для чего|пригодит/.test(q)) {
+    const why = [answers.why, answers.me].filter((t): t is string => !!t && notOnScreen(t));
+    if (why.length) return { lessonId: lesson.id, text: `Зачем это — из урока «${lesson.title}»:\n«${why.join(' ')}»` };
+  }
+  if (/по-другому|иначе|другой|пример|аналог|не понял|не понятно|непонятно/.test(q)) {
+    const views = [
+      ...lesson.blocks.flatMap((b) => (b.type === 'analogy' ? [b.text] : [])),
+      ...[answers.how, answers.where].filter((t): t is string => !!t),
+    ].filter(notOnScreen);
+    if (views.length) return { lessonId: lesson.id, text: `Другой взгляд на то же из урока «${lesson.title}»:\n«${views[0]}»\n\nПопробуй пересказать главную мысль в одном предложении — так станет видно, что именно непонятно.` };
+  }
+  return null;
 }
 
 /* ───────────────────────── Выбор режима ───────────────────────── */
@@ -190,9 +257,11 @@ export class FallbackTutor implements TutorProvider {
     try {
       return await this.remote.reply(history, context, intent);
     } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'сервер не ответил вовремя' : e instanceof Error ? e.message : String(e);
       const local = await this.local.reply(history, context);
-      return { ...local, fallbackReason: reason, text: `ИИ-сервер недоступен (${reason}), поэтому отвечаю в локальном режиме.\n\n${local.text}` };
+      // Причина перехода остаётся видимой; служебная строка локального режима заменяется ею.
+      const body = local.text.split('\n\n').slice(1).join('\n\n') || local.text;
+      return { ...local, fallbackReason: reason, text: `ИИ-сервер недоступен (${reason}), поэтому отвечаю в локальном режиме (это не ИИ).\n\n${body}` };
     }
   }
 }

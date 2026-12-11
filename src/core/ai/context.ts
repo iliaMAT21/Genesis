@@ -5,6 +5,7 @@ import { redactSensitive } from '../memory/privacy';
 import { dueTopics, nextPlanDay } from '../learning/engine';
 import { GOAL_BY_ID, LEVEL_BY_ID } from '../personal';
 import { LESSON_BY_ID } from '../../content/lessons';
+import type { ScreenInfo } from './screen';
 
 /**
  * Сводка профиля для ИИ-наставника. Отправляется на ВАШ сервер только при consent.shareProfileWithAI.
@@ -26,6 +27,13 @@ export interface TutorContext {
   dueForReview: string[];
   nextStep?: string;
   currentLesson?: { id: string; title: string };
+  /** Что сейчас на экране ученика (наставник вызван с этого экрана). */
+  screen?: ScreenInfo;
+}
+
+/** Только срез экрана — когда ученик не разрешил передавать сводку прогресса. */
+export function screenOnlyContext(screen: ScreenInfo): TutorContext {
+  return { learner: { interests: [], preferredStyles: [] }, topics: [], openMisconceptions: [], gaps: [], recentQuestions: [], dueForReview: [], screen };
 }
 
 /**

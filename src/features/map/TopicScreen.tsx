@@ -1,3 +1,4 @@
+import { openMentor, useScreenInfo } from '../../ui/screenContext';
 import { TOPIC_BY_ID, DISCIPLINE_BY_ID, dependentsOf } from '../../content/disciplines';
 import { LESSON_BY_TOPIC } from '../../content/lessons';
 import { masteryState, understandingScore, understandingLevel, CONFIDENCE_LABEL, MASTERY_LABEL } from '../../core/learning/mastery';
@@ -12,6 +13,18 @@ export function TopicScreen({ topicId }: { topicId: string }) {
   const { memory } = useMemory();
   const now = new Date();
   const t = TOPIC_BY_ID[topicId];
+  useScreenInfo(
+    t
+      ? {
+          where: `Тема «${t.title}» на карте знаний`,
+          topicId: t.id,
+          lessonId: LESSON_BY_TOPIC[t.id]?.id,
+          content: `${t.summary}\nЦели: ${t.goals.join('; ')}\nНужно знать до: ${t.prerequisites.map((id) => TOPIC_BY_ID[id]?.title ?? id).join(', ') || 'ничего'}`,
+          suggestions: ['Зачем мне эта тема?', 'С чего начать?', 'Как она связана с другими?'],
+        }
+      : null,
+    topicId,
+  );
   if (!t) {
     return (
       <>
@@ -29,8 +42,7 @@ export function TopicScreen({ topicId }: { topicId: string }) {
   const lvl = understandingLevel(p);
 
   const askTutor = () => {
-    sessionStorage.setItem('genesis-detour', JSON.stringify({ intent: 'chat', question: `Расскажи про тему «${t.title}»: что это, зачем и как связано с тем, что я уже изучил.` }));
-    go('tutor');
+    openMentor({ intent: 'chat', question: `Расскажи про тему «${t.title}»: что это, зачем и как связано с тем, что я уже изучил.` });
   };
 
   return (

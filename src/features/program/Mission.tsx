@@ -1,3 +1,4 @@
+import { openMentor, useScreenInfo } from '../../ui/screenContext';
 import { useState } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { TOPIC_BY_ID, DISCIPLINE_BY_ID } from '../../content/disciplines';
@@ -12,6 +13,10 @@ export function Mission({ topicId }: { topicId: string }) {
   const day = memory.plan.find((d) => d.topicIds[0] === topicId && d.mission);
   const prev = memory.answers.filter((a) => a.lessonId === missionKey(topicId));
   const [text, setText] = useState('');
+  useScreenInfo(
+    t && day ? { where: `День ${day.day}: миссия «${day.title}»`, topicId, content: `Тема: ${t.title}. Миссия: ${day.mission ?? ''}`, suggestions: ['С чего начать исследование?', 'Зачем эта миссия?'] } : null,
+    `${topicId}-${day?.id}`,
+  );
 
   if (!t || !day) {
     return (
@@ -40,8 +45,7 @@ export function Mission({ topicId }: { topicId: string }) {
       <button
         className="btn block"
         onClick={() => {
-          sessionStorage.setItem('genesis-detour', JSON.stringify({ intent: 'explore-question', question: `Миссия «${day.title}»: ${day.mission} Помоги мне исследовать это, задавая вопросы по одному.` }));
-          go('tutor');
+          openMentor({ intent: 'explore-question', question: `Миссия «${day.title}»: ${day.mission} Помоги мне исследовать это, задавая вопросы по одному.` });
         }}
       >
         ✧ Исследовать с наставником
