@@ -14,10 +14,7 @@ export const LEARN = [
   { id: 'knows', label: 'Что GENESIS знает обо мне' },
 ] as const;
 
-export const SETTINGS_LINKS = [
-  { id: 'guide', label: 'Как устроен GENESIS' },
-  { id: 'game', label: 'Игра' },
-] as const;
+export const SETTINGS_LINKS = [{ id: 'guide', label: 'Как устроен GENESIS' }] as const;
 
 /** Всё дополнительное — для свёрнутого «Ещё» в боковом меню на компьютере. */
 export const MORE = [...LEARN, { id: 'tutor', label: 'Наставник' }, ...SETTINGS_LINKS] as const;
@@ -27,6 +24,6 @@ export function tabOf(section: string): string {
   if (section === 'topic') return 'map';
   if (section === 'program' || section === 'day') return 'today';
   if (LEARN.some((t) => t.id === section) || section === 'tutor') return 'me';
-  if (SETTINGS_LINKS.some((t) => t.id === section) || section === 'blitz') return 'settings';
+  if (SETTINGS_LINKS.some((t) => t.id === section)) return 'settings';
   return section;
 }

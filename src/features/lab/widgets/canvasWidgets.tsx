@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useGoalReport, useInChallenge } from './goal';
 
 /* ───────────── 4. Пушка Ньютона ───────────── */
 
@@ -44,9 +45,14 @@ export function simulateCannon(speedKmS: number, maxSteps = 20000, dt = 5): { pa
 }
 
 export function NewtonCannon() {
+  const report = useGoalReport();
+  const inChallenge = useInChallenge();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [speed, setSpeed] = useState(5);
   const [result, setResult] = useState<CannonResult | null>(null);
+  useEffect(() => {
+    if (result) report(result.outcome);
+  }, [result, report]);
   const animRef = useRef(0);
 
   const draw = (path: [number, number][], upto: number) => {
@@ -129,7 +135,9 @@ export function NewtonCannon() {
         ? 'Орбита! Ядро всё время падает, но поверхность Земли уходит из-под него с той же скоростью. Так летит МКС (≈ 7,7 км/с) — и поэтому космонавты в невесомости: они в постоянном свободном падении.'
         : result?.outcome === 'escape'
           ? 'Ядро улетело! При скорости выше второй космической (≈ 11 км/с у поверхности, ≈ 10,9 км/с на этой высоте) гравитация уже не может его вернуть.'
-          : 'Выбери скорость и стреляй. Подсказка: первая космическая скорость на этой высоте ≈ 7,7 км/с.';
+          : inChallenge
+            ? 'Выбери скорость и стреляй.'
+            : 'Выбери скорость и стреляй. Подсказка: первая космическая скорость на этой высоте ≈ 7,7 км/с.';
 
   return (
     <div className="card">
@@ -188,6 +196,7 @@ export function nextGeneration<T extends { hue: number; light: number }>(survivo
 }
 
 export function NaturalSelection() {
+  const report = useGoalReport();
   const POP = 20;
   const EAT = 8;
   const [beetles, setBeetles] = useState<Beetle[]>(() => randomBeetles(POP));
@@ -229,6 +238,10 @@ export function NaturalSelection() {
 
   const first = history[0] ?? 0;
   const last = history[history.length - 1] ?? 0;
+  // Цель урока: заметность заметно упала за несколько поколений.
+  useEffect(() => {
+    if (gen > 4 && last < first * 0.75) report('adapted');
+  }, [gen, first, last, report]);
 
   return (
     <div className="card">

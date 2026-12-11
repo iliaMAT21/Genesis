@@ -404,6 +404,32 @@ export function recordProblem(m: Memory, topicId: string, problemId: string, cor
 }
 
 /** Проект недели: контрольная задача решена → темы проекта получают доказательство синтеза. */
+/**
+ * «Сделай сам»: ученик достиг цели в модели. Это действие, а не доказательство понимания —
+ * освоение темы не меняется. Неверное предположение до опыта сохраняется как наблюдение
+ * (заблуждение, которое опыт сразу опроверг, поэтому оно отмечено исправленным).
+ */
+export function recordChallenge(
+  m: Memory,
+  input: { topicId: string; challengeId: string; widget: string; predicted?: number; correct?: number; misconception?: string },
+  now: Date = new Date(),
+) {
+  touchTopic(m, input.topicId, now);
+  m.game.labs.push({ date: now.toISOString(), widget: input.widget });
+  const wrong = input.predicted !== undefined && input.correct !== undefined && input.predicted !== input.correct;
+  if (wrong && input.misconception) {
+    const id = `${input.challengeId}:${input.predicted}`;
+    const existing = m.misconceptions.find((x) => x.id === id);
+    if (existing) {
+      existing.count++;
+      existing.lastSeen = now.toISOString();
+    } else {
+      m.misconceptions.push({ id, text: input.misconception, topicId: input.topicId, firstSeen: now.toISOString(), lastSeen: now.toISOString(), count: 1, resolved: true });
+    }
+  }
+  log(m, `challenge:${input.challengeId}:${wrong ? 'surprise' : 'ok'}`, now);
+}
+
 export function recordProjectCheck(m: Memory, dayId: string, correct: boolean, now: Date = new Date()) {
   const d = m.plan.find((x) => x.id === dayId);
   if (!d) return;

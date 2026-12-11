@@ -3,7 +3,7 @@
 Персональное образовательное PWA для iPhone. Пользователь пишет по-русски — интерфейс, контент, документация и комментарии в коде на русском.
 
 ## Команды
-- `npm run dev` — разработка; `npm test` — vitest (144 тестов); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
+- `npm run dev` — разработка; `npm test` — vitest (151 тест); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
 - `npm run check:mobile` — Playwright на экране 393×852 @3x: скриншоты в `mobile-shots/`, ошибки консоли, горизонтальный скролл, кнопки < 30px, офлайн. Нужен Chrome (`CHROME_PATH`).
 - `npm run icons` — PNG-иконки из `public/icons/icon.svg`.
 - Сервер ИИ: `cd server && npm install && node index.mjs` (env — `server/.env.example`).
@@ -13,6 +13,7 @@
 - Содержимое — данные в `content/` (корень репо): `graph.json` (темы), `lessons/*.json` (уроки), `facts.json`, `program.json`. Загружает `src/content/registry.ts` (там же `validatePack`/`validateLesson`). Новый урок: JSON в `content/lessons/` + `lessonId` у темы в `graph.json`. Тесты проверят структуру. Пакеты знаний (`genesis-content`) — `src/content/packs.ts`.
 - Документы: `docs/` (план, философия, инструкции ИИ, подключение ИИ, отчёт о тестах). Личный профиль в репозиторий не класть.
 - Блоки урока имеют `level`: core (5 мин) / standard (10–20 мин) / deep (60 мин) — `MODE_INFO` в `core/types.ts`.
+- Игрового режима нет — игровая форма внутри уроков: блок `challenge` («Сделай сам»: догадка → цель в модели → почему), `features/lesson/ChallengeView.tsx`. Модель сообщает событие через `useGoalReport` (`lab/widgets/goal.ts`), `target` блока — это событие. Без очков и слова «игра».
 - Вопросы теста: у неверных вариантов `misconception` (идёт в память), у вопроса `gapTopic` → микроурок (должен существовать урок с этим `topicId`).
 - Память — один документ в IndexedDB (`core/memory/db.ts`); схема `core/memory/schema.ts`. Меняя схему, увеличить `MEMORY_SCHEMA_VERSION` и дописать `migrateMemory`.
 - Путь (1.2): `program.json` → `stages` (4 этапа) и `days[].why` («почему сейчас»), логика — `src/content/path.ts`. Новый день программы — обязательно с `why` и в `dayIds` этапа (тест проверит). Принцип UI: на «Сегодня» один шаг; второстепенное — свёрнуто или в «Профиле» (`ui/sections.ts`: `LEARN`). Вкладок четыре: Сегодня, Карта, Профиль (учёба и память), Настройки (служебное: ИИ, синхронизация, копии, вид, приватность — `features/profile/Settings.tsx`). Разделы в Профиле и Настройках — строки `Fold` (`ui/components.tsx`) в `card group`, раскрываются на месте.

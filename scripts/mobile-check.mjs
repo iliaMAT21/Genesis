@@ -84,12 +84,17 @@ await page.getByText('Так будет выглядеть текст урока
 await shot('13b-text-size');
 await goHash('#/lesson/knowledge?mode=quick');
 await shot('13c-lesson-large');
-await goHash('#/game');
-await shot('17-game');
-await goHash('#/blitz');
-await page.getByText('Старт').click();
-await page.waitForTimeout(500);
-await shot('18-blitz');
+// «Сделай сам»: догадка → цель в модели → объяснение.
+await goHash('#/lesson/mechanisms?mode=quick');
+await page.getByRole('button', { name: 'Дальше', exact: true }).click();
+await page.getByRole('button', { name: 'Дальше', exact: true }).click();
+await shot('17-hands-on-predict');
+await page.getByRole('button', { name: 'Посередине' }).click();
+await shot('17b-hands-on-goal');
+await page.getByLabel('Положение опоры').fill('0.3');
+await page.getByRole('status').waitFor();
+await page.getByRole('status').scrollIntoViewIfNeeded();
+await shot('17c-hands-on-done');
 await goHash('#/program');
 await shot('14-program');
 await goHash('#/lab/natural-selection');

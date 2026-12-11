@@ -66,6 +66,15 @@ export function describeBlock(block: LessonBlock, state: { chosen?: number; solv
       return { content: clip(`Аналогия: ${block.text}`), suggestions: ['Где эта аналогия не работает?', 'Приведи другой пример'] };
     case 'widget':
       return { content: clip(`Интерактивная модель: ${block.caption}`), suggestions: ['Что здесь попробовать?', 'Что показывает эта модель?'] };
+    case 'challenge': {
+      // До достижения цели — без верной догадки и объяснения: ученик должен найти сам.
+      const pred = block.predict ? `\nДогадка до опыта: ${block.predict.prompt} Варианты: ${block.predict.options.map((o, i) => `${i + 1}) ${o.text}`).join('; ')}` : '';
+      return {
+        content: clip(`Сделай сам. Цель: ${block.goal}${pred}${state.solved ? `\nОбъяснение урока: ${block.why}` : ''}`),
+        exam: !state.solved,
+        suggestions: state.solved ? ['Где ещё работает этот механизм?', 'Объясни иначе'] : ['Дай подсказку, но не ответ', 'Что здесь попробовать?'],
+      };
+    }
     case 'check': {
       const answered = state.chosen !== undefined;
       return {

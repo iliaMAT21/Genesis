@@ -115,22 +115,6 @@ describe('интерфейс', () => {
     expect(screen.getAllByRole('button', { name: /понимание \d+%/ })).toHaveLength(12);
   });
 
-  it('игра: задания дня, блиц и награды', async () => {
-    await completeOnboarding();
-    await screen.findByText('Что такое знания?', { selector: 'h2' });
-    act(() => {
-      window.location.hash = '#/game';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
-    expect(await screen.findByText('Твой путь')).toBeTruthy();
-    expect(screen.getByText('Кадет')).toBeTruthy();
-    expect(screen.getByText('Пройди урок до проверки')).toBeTruthy();
-    expect(screen.getByText('Первый старт')).toBeTruthy();
-    fireEvent.click(screen.getByText('Играть'));
-    fireEvent.click(await screen.findByText('Старт'));
-    expect(await screen.findByText(/60 с/)).toBeTruthy();
-  });
-
   it('профиль — учёба и память, служебное — в настройках', async () => {
     await completeOnboarding();
     await screen.findByText('Что такое знания?', { selector: 'h2' });

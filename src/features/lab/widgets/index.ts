@@ -3,6 +3,8 @@ import type { DisciplineId, WidgetId } from '../../../core/types';
 import { ClaimSorter, BatAndBall, TechChain, Exponential } from './simple';
 import { Eratosthenes, CosmicScale, Neuron } from './svgWidgets';
 import { NewtonCannon, NaturalSelection } from './canvasWidgets';
+import { Coins, Bits, Lever } from './handsOn';
+import { MoonEcho, EnergyHill, WasonCards, StarScale } from './moreHandsOn';
 
 export interface WidgetDef {
   title: string;
@@ -22,4 +24,11 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   'bat-and-ball': { title: 'Бита и мяч', description: 'Поймай свою интуицию на ошибке', discipline: 'psych', lessonId: 'mind', Component: BatAndBall },
   'claim-sorter': { title: 'Факт или гипотеза?', description: 'Разложи утверждения по полкам', discipline: 'philo', lessonId: 'knowledge', Component: ClaimSorter },
   'tech-chain': { title: 'От открытия до радио', description: 'Восстанови цепочку изобретения', discipline: 'eng', lessonId: 'tech', Component: TechChain },
+  coins: { title: 'Помнит ли монета?', description: 'Бросай монету и проверь, влияет ли прошлое на следующий бросок', discipline: 'math', lessonId: 'probability', Component: Coins },
+  bits: { title: 'Восемь лампочек', description: 'Собери число из включённых и выключенных лампочек', discipline: 'math', lessonId: 'binary', Component: Bits },
+  lever: { title: 'Рычаг', description: 'Подними камень в четыре раза тяжелее своей силы', discipline: 'eng', lessonId: 'mechanisms', Component: Lever },
+  'moon-echo': { title: 'Эхо от Луны', description: 'Измерь расстояние до Луны лучом света', discipline: 'physics', lessonId: 'light', Component: MoonEcho },
+  'energy-hill': { title: 'Горка', description: 'С какой высоты шарик перевалит холм', discipline: 'physics', lessonId: 'energy', Component: EnergyHill },
+  wason: { title: 'Четыре карточки', description: 'Проверь правило, а не подтверди его', discipline: 'philo', lessonId: 'logic', Component: WasonCards },
+  'star-scale': { title: 'Звёздные весы', description: 'Масса звезды решает её жизнь и смерть', discipline: 'astro', lessonId: 'stars', Component: StarScale },
 };

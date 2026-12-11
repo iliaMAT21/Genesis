@@ -22,7 +22,7 @@ const srv = createServer(async (req, res) => {
   }
 }).listen(4174);
 
-const ROUTES = ['', 'map', 'map/physics', 'topic/physics.motion', 'lesson/motion?mode=deep', 'lesson/stars?mode=quick', 'review', 'program', 'day/week1', 'day/review4', 'day/research', 'day/final', 'lab', 'lab/newton-cannon', 'lab/cosmic-scale', 'tutor', 'game', 'blitz', 'ask', 'hypotheses', 'report', 'knows', 'guide', 'me', 'settings', 'day/d12', 'lesson/probability?mode=standard'];
+const ROUTES = ['', 'map', 'map/physics', 'topic/physics.motion', 'lesson/motion?mode=deep', 'lesson/stars?mode=quick', 'review', 'program', 'day/week1', 'day/review4', 'day/research', 'day/final', 'lab', 'lab/newton-cannon', 'lab/cosmic-scale', 'tutor', 'lab/lever', 'lab/coins', 'lab/bits', 'lab/moon-echo', 'lab/energy-hill', 'lab/wason', 'lab/star-scale', 'lesson/mechanisms?mode=quick', 'ask', 'hypotheses', 'report', 'knows', 'guide', 'me', 'settings', 'day/d12', 'lesson/probability?mode=standard'];
 const DANGER = /Включить синхрон|Синхронизировать|Удал|Очист|Отключить|Восстанов|Объедин|Подключить пакет|Сохранить копию|Отправить|Выключить|Откатить|↺/;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium' });
