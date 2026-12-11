@@ -9,6 +9,7 @@ import type { ExplanationStyle } from '../../core/memory/schema';
 import { Fold, formatDate, StateDot } from '../../ui/components';
 import { go } from '../../ui/router';
 import { GOALS, LEVELS, GOAL_BY_ID } from '../../core/personal';
+import { setStrategyField } from '../../core/learner/strategy';
 
 const STYLE_LABEL: Record<ExplanationStyle, string> = { analogies: 'Аналогии', visual: 'Визуально', story: 'Истории', practical: 'Практика', formal: 'Строго' };
 
@@ -117,7 +118,8 @@ export function Profile() {
                 onClick={() =>
                   update((m) => {
                     const list = m.profile.preferredStyles;
-                    m.profile.preferredStyles = list.includes(st) ? list.filter((x) => x !== st) : [...list, st];
+                    // Свой выбор закрепляется: автоматическая подстройка его не перезапишет.
+                    setStrategyField(m, 'styles', list.includes(st) ? list.filter((x) => x !== st) : [...list, st]);
                   })
                 }
               >
@@ -130,7 +132,7 @@ export function Profile() {
           </div>
           <div className="grid2">
             {(Object.keys(MODE_INFO) as LessonMode[]).map((md) => (
-              <button key={md} className={`btn small ${memory.profile.preferredMode === md ? 'primary' : ''}`} onClick={() => update((m) => void (m.profile.preferredMode = md))}>
+              <button key={md} className={`btn small ${memory.profile.preferredMode === md ? 'primary' : ''}`} onClick={() => update((m) => setStrategyField(m, 'defaultMode', md))}>
                 {MODE_INFO[md].minutes} мин
               </button>
             ))}

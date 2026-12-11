@@ -1,3 +1,6 @@
+import { Portrait } from './features/learner/Portrait';
+import { Intake } from './features/learner/Intake';
+import { useAutoAdapt } from './ui/useAutoAdapt';
 import { useMemory } from './ui/MemoryContext';
 import { useRoute, go } from './ui/router';
 import { Starfield } from './ui/Starfield';
@@ -118,6 +121,8 @@ const SECTION_LABEL: Record<string, string> = {
   hypotheses: 'Гипотезы',
   report: 'Отчёт за неделю',
   knows: 'Что GENESIS знает обо мне',
+  learning: 'Как я учусь: портрет и подстройка подачи',
+  intake: 'Знакомство: вопросы о том, как ученику лучше учиться',
 };
 
 const MODES: LessonMode[] = ['quick', 'break', 'standard', 'deep'];
@@ -128,6 +133,7 @@ export function App() {
   const reduce = memory.settings.reduceMotion;
   useEffect(() => applyTextSize(memory.settings.textSize), [memory.settings.textSize]);
   useKeyboardNav();
+  useAutoAdapt();
 
   if (!memory.profile.onboarded) {
     return (
@@ -188,6 +194,13 @@ export function App() {
       break;
     case 'knows':
       screen = <MemoryView />;
+      break;
+    case 'learning':
+      screen = <Portrait />;
+      break;
+    case 'intake':
+      screen = <Intake />;
+      showTabs = false;
       break;
     case 'day':
       screen = <PlanDayScreen dayId={param} />;

@@ -15,6 +15,8 @@ import { dayKey } from '../../core/game';
 import { ChoiceQuestionView } from '../lesson/BlockView';
 import { DISCIPLINE_BY_ID } from '../../content/disciplines';
 import { WIDGETS } from '../lab/widgets';
+import { intakeDue } from '../../core/learner/intake';
+import { currentStrategy, newLessonsPerDay } from '../../core/learner/strategy';
 
 // Рекомендации открываются вне React-дерева, поэтому план передаётся через модульную переменную.
 let currentPlan: PlanDay[] = [];
@@ -79,6 +81,12 @@ export function Today() {
   const doneDays = memory.plan.filter((d) => isPlanDayDone(memory, d, now)).length;
   const why = (hero?.kind === 'plan' ? pos?.why : hero?.reason) ?? heroLesson?.subtitle;
 
+  // Подстройка под человека: темп (сколько нового в день) и что показывать на главном.
+  const strategy = currentStrategy(memory);
+  const newToday = memory.learner.sessions.filter((s) => s.finished && dayKey(s.updatedAt) === dayKey(now)).length;
+  const enoughNew = !!memory.learner.strategy && newToday >= newLessonsPerDay(strategy) && hero?.kind === 'plan';
+  const meet = intakeDue(memory);
+
   return (
     <>
       <span className="wordmark">GENESIS</span>
@@ -115,7 +123,37 @@ export function Today() {
         </div>
       )}
 
-      {hero && (
+      {meet && (
+        <div className="card hero">
+          <div className="eyebrow">Сначала познакомимся</div>
+          <div className="hero-glyph">✦</div>
+          <h2 className="hero-title">Как тебе лучше учиться?</h2>
+          <p className="why">
+            <span className="faint">Зачем. </span>
+            Пара минут вопросов — и GENESIS подстроит подачу под тебя: длину уроков, порядок, практику, темп. Темы останутся те же.
+          </p>
+          <button className="btn primary block" style={{ marginTop: 16 }} onClick={() => go('intake')}>
+            Познакомиться
+          </button>
+        </div>
+      )}
+
+      {hero && !meet && enoughNew && (
+        <div className="card hero">
+          <div className="eyebrow">На сегодня нового достаточно</div>
+          <div className="hero-glyph">☾</div>
+          <h2 className="hero-title">Ты прошёл новых уроков: {newToday}</h2>
+          <p className="why">
+            <span className="faint">Почему. </span>
+            Под твой темп ({strategy.pace === 'gentle' ? 'спокойный' : strategy.pace === 'fast' ? 'быстрый' : 'обычный'}) новое лучше усваивается, если дать ему отлежаться. Темп можно поменять в «Профиль → Как я учусь».
+          </p>
+          <button className="btn block" style={{ marginTop: 16 }} onClick={() => openRecommendation(hero, heroLesson ? mode : undefined)}>
+            Всё равно дальше: {heroLesson?.title ?? hero.title}
+          </button>
+        </div>
+      )}
+
+      {hero && !meet && !enoughNew && (
         <div className="card hero">
           <div className="eyebrow">{hero.kind === 'plan' ? 'Следующий шаг' : hero.kind === 'continue' ? 'Продолжим' : hero.kind === 'gap' ? 'Сначала укрепим' : 'Сейчас важнее'}</div>
           <div className="hero-glyph">{heroLesson?.glyph ?? ICON[hero.kind]}</div>
@@ -146,7 +184,7 @@ export function Today() {
       )}
 
       {/* Всё остальное — по желанию и спрятано, чтобы не спорить с главным шагом. */}
-      <details className="more">
+      <details className="more" open={strategy.extras === 'open'}>
         <summary>Ещё на сегодня — по желанию</summary>
 
         <div className="card daily riddle">

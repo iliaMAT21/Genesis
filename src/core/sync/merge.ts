@@ -73,7 +73,34 @@ export function mergeMemory(localIn: Memory, remoteIn: Memory): Memory {
   });
   out.plan = plan.map((d, i) => ({ ...d, day: i + 1 }));
   out.programVersion = Math.max(local.programVersion, remote.programVersion);
+  out.learner = mergeLearner(local.learner, remote.learner, localNewer, alive);
   return out;
+}
+
+/** Портрет ученика: наблюдения объединяются, подстройка — более свежая, отклонённое остаётся отклонённым. */
+function mergeLearner(a: Memory['learner'], b: Memory['learner'], aNewer: boolean, alive: (id?: string) => boolean): Memory['learner'] {
+  const sa = a.strategy?.updatedAt ?? '';
+  const sb = b.strategy?.updatedAt ?? '';
+  const notes = new Map<string, Memory['learner']['notes'][number]>();
+  for (const n of [...a.notes, ...b.notes]) {
+    const x = notes.get(n.id);
+    notes.set(n.id, x ? { ...(n.createdAt > x.createdAt ? n : x), rejected: x.rejected || n.rejected } : n);
+  }
+  const newer = aNewer ? a : b;
+  return {
+    sessions: unionLatest(a.sessions, b.sessions, (s) => s.id, (s) => s.updatedAt).sort(byDate).slice(-200),
+    intake: unionLatest(a.intake, b.intake, (x) => x.q, (x) => x.date).sort(byDate),
+    intakeDone: minDate(a.intakeDone, b.intakeDone),
+    intakeSkipped: a.intakeDone && b.intakeDone ? a.intakeSkipped && b.intakeSkipped : a.intakeSkipped || b.intakeSkipped,
+    intakeBy: a.intakeBy ?? b.intakeBy,
+    notes: [...notes.values()].filter((n) => alive(n.id)),
+    strategy: sb > sa ? b.strategy : a.strategy,
+    strategyHistory: unionBy([...a.strategyHistory, ...b.strategyHistory], (s) => s.updatedAt).sort((x, y) => x.updatedAt.localeCompare(y.updatedAt)).slice(-10),
+    locked: [...new Set([...a.locked, ...b.locked])],
+    lastAdaptAt: maxDate(a.lastAdaptAt, b.lastAdaptAt),
+    chosenMode: newer.chosenMode ?? a.chosenMode ?? b.chosenMode,
+    chosenStyles: newer.chosenStyles ?? a.chosenStyles ?? b.chosenStyles,
+  };
 }
 
 function mergeProgress(a: TopicProgress, b: TopicProgress): TopicProgress {

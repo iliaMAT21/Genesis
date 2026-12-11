@@ -44,13 +44,17 @@ interface Props {
   checkAnswer?: number;
   onExplain?: (text: string, covered: number, total: number) => void;
   onTask?: (text: string) => void;
+  /** История «кто и когда» открыта сразу (подстройка под человека). */
+  historyOpen?: boolean;
+  /** Человек открыл необязательное: history — история, more — доп. вопросы «Суть темы». */
+  onPeek?: (what: 'history' | 'more') => void;
   onProblem?: (problemId: string, correct: boolean, hintsUsed: number) => void;
   /** «Сделай сам»: цель достигнута (predicted — индекс догадки, если она была). */
   onChallenge?: (predicted?: number) => void;
   saved?: boolean;
 }
 
-export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onProblem, onChallenge, saved }: Props) {
+export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onProblem, onChallenge, saved, historyOpen, onPeek }: Props) {
   const [text, setText] = useState('');
   const [covered, setCovered] = useState<boolean[]>([]);
   const [compare, setCompare] = useState(false);
@@ -82,14 +86,14 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onPr
             {(['how', 'where', 'me', 'opens'] as EightKey[])
               .filter((k) => block.answers[k])
               .map((k) => (
-                <details key={k}>
+                <details key={k} onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && onPeek?.('more')}>
                   <summary>{EIGHT_QUESTIONS[k]}</summary>
                   <p>{block.answers[k]}</p>
                 </details>
               ))}
           </div>
           {(block.answers.who || block.answers.when) && (
-            <details className="history">
+            <details className="history" open={historyOpen} onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && !historyOpen && onPeek?.('history')}>
               <summary>📜 История: кто и когда</summary>
               <p className="faint" style={{ marginTop: 0 }}>
                 Если интересно. Можно пропустить — урок от этого не пострадает.

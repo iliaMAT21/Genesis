@@ -28,23 +28,34 @@ export interface TutorProvider {
 }
 
 /** Намерение запроса — подсказка серверу, какой режим работы нужен. */
-export type TutorIntent = 'chat' | 'explain-differently' | 'check-understanding' | 'explore-question';
+export type TutorIntent = 'chat' | 'explain-differently' | 'check-understanding' | 'explore-question' | 'intake';
 
 /* ───────────────────────── Remote ───────────────────────── */
 
+/**
+ * Куда и с чем обращаться к ИИ: адрес и пароль сервера из настроек ИИ, а если их нет —
+ * сервер и вход аккаунта (ученик с аккаунтом пользуется ИИ без отдельного пароля).
+ */
+export function aiEndpoint(settings: Pick<Settings, 'aiServerUrl' | 'aiAccessToken' | 'account'>): { url: string; token: string } {
+  const url = (settings.aiServerUrl.trim() || settings.account?.server.trim() || '').replace(/\/+$/, '');
+  const token = settings.aiAccessToken.trim() || (settings.account?.token ?? '');
+  return { url, token };
+}
+
 export class RemoteTutor implements TutorProvider {
   readonly kind = 'remote' as const;
-  constructor(private settings: Pick<Settings, 'aiServerUrl' | 'aiAccessToken' | 'aiModel'>) {}
+  constructor(private settings: Pick<Settings, 'aiServerUrl' | 'aiAccessToken' | 'aiModel' | 'account'>) {}
 
   async reply(history: ChatMessage[], context: TutorContext | null, intent: TutorIntent = 'chat'): Promise<TutorReply> {
-    const url = this.settings.aiServerUrl.replace(/\/+$/, '') + '/api/tutor';
+    const ep = aiEndpoint(this.settings);
+    const url = ep.url + '/api/tutor';
     const res = await fetch(url, {
       method: 'POST',
       // Бесплатный хостинг «засыпает»: первый запрос после паузы может идти около минуты.
       signal: timeoutSignal(TUTOR_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        ...(this.settings.aiAccessToken ? { Authorization: `Bearer ${this.settings.aiAccessToken}` } : {}),
+        ...(ep.token ? { Authorization: `Bearer ${ep.token}` } : {}),
       },
       body: JSON.stringify({
         intent,
@@ -76,10 +87,10 @@ export interface ServerStatus {
   error?: string;
 }
 
-const TUTOR_TIMEOUT_MS = 150_000;
+export const TUTOR_TIMEOUT_MS = 150_000;
 const HEALTH_TIMEOUT_MS = 90_000;
 
-function timeoutSignal(ms: number): AbortSignal | undefined {
+export function timeoutSignal(ms: number): AbortSignal | undefined {
   return typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined;
 }
 
@@ -238,7 +249,7 @@ export function monthlyAiRequests(usage: AiUsageEntry[], now: Date = new Date())
 /** Можно ли сейчас обращаться к ИИ, и если нет — почему (тогда работает локальный режим). */
 export function aiAvailability(settings: Settings, usage: AiUsageEntry[], now: Date = new Date()): { ai: boolean; reason?: string } {
   if (settings.mentorMode !== 'ai') return { ai: false, reason: 'Выбран локальный режим.' };
-  if (!settings.aiServerUrl.trim()) return { ai: false, reason: 'Не указан адрес ИИ-сервера.' };
+  if (!aiEndpoint(settings).url) return { ai: false, reason: 'Не указан адрес ИИ-сервера.' };
   const used = monthlyAiRequests(usage, now);
   if (settings.aiMonthlyRequestLimit > 0 && used >= settings.aiMonthlyRequestLimit) return { ai: false, reason: `Достигнут твой месячный лимит: ${settings.aiMonthlyRequestLimit} запросов.` };
   return { ai: true };

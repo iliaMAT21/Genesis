@@ -49,5 +49,6 @@ export function createEmptyMemory(now: Date = new Date()): Memory {
     diagnostics: [],
     updatedAt: now.toISOString(),
     tombstones: {},
+    learner: { sessions: [], intake: [], notes: [], strategyHistory: [], locked: [] },
   };
 }

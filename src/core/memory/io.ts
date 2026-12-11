@@ -36,6 +36,7 @@ export function exportMemory(memory: Memory, opts: { includeChat?: boolean } = {
   // Токен доступа к серверу — это секрет, в экспорт не попадает.
   copy.settings.aiAccessToken = '';
   copy.settings.sync = { ...copy.settings.sync, token: '' };
+  if (copy.settings.account) copy.settings.account = { ...copy.settings.account, token: '' };
   if (opts.includeChat === false) copy.chat = [];
   return {
     app: 'GENESIS',
@@ -78,6 +79,26 @@ export function parseImport(json: string): Memory {
  * Миграция и «починка» памяти: недостающие поля берутся из пустой памяти,
  * типы проверяются поверхностно. Неизвестные поля отбрасываются.
  */
+/** Схема 4: портрет ученика. В старых копиях его нет — начинаем с пустого. */
+function migrateLearner(raw: unknown): Memory['learner'] {
+  const l = isObj(raw) ? (raw as Record<string, unknown>) : {};
+  const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  return {
+    sessions: arr(l.sessions),
+    intake: arr(l.intake),
+    notes: arr(l.notes),
+    strategyHistory: arr(l.strategyHistory),
+    locked: arr<string>(l.locked).filter((x) => typeof x === 'string'),
+    intakeDone: typeof l.intakeDone === 'string' ? l.intakeDone : undefined,
+    intakeSkipped: l.intakeSkipped === true ? true : undefined,
+    intakeBy: l.intakeBy === 'ai' || l.intakeBy === 'local' ? l.intakeBy : undefined,
+    strategy: isObj(l.strategy) ? (l.strategy as unknown as Memory['learner']['strategy']) : undefined,
+    lastAdaptAt: typeof l.lastAdaptAt === 'string' ? l.lastAdaptAt : undefined,
+    chosenMode: typeof l.chosenMode === 'string' ? (l.chosenMode as Memory['learner']['chosenMode']) : undefined,
+    chosenStyles: Array.isArray(l.chosenStyles) ? (l.chosenStyles as Memory['learner']['chosenStyles']) : undefined,
+  };
+}
+
 export function migrateMemory(raw: unknown): Memory {
   const base = createEmptyMemory();
   if (!isObj(raw)) return base;
@@ -110,6 +131,7 @@ export function migrateMemory(raw: unknown): Memory {
     diagnostics: arr(r.diagnostics, []),
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date(0).toISOString(),
     tombstones: rec(r.tombstones, {}),
+    learner: migrateLearner(r.learner),
     game: {
       blitz: arr(isObj(r.game) ? (r.game as Record<string, unknown>).blitz : undefined, []),
       riddles: arr(isObj(r.game) ? (r.game as Record<string, unknown>).riddles : undefined, []),

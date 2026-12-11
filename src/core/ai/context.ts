@@ -6,6 +6,7 @@ import { dueTopics, nextPlanDay } from '../learning/engine';
 import { GOAL_BY_ID, LEVEL_BY_ID } from '../personal';
 import { LESSON_BY_ID } from '../../content/lessons';
 import type { ScreenInfo } from './screen';
+import { portrait } from '../learner/strategy';
 
 /**
  * Сводка профиля для ИИ-наставника. Отправляется на ВАШ сервер только при consent.shareProfileWithAI.
@@ -29,6 +30,14 @@ export interface TutorContext {
   currentLesson?: { id: string; title: string };
   /** Что сейчас на экране ученика (наставник вызван с этого экрана). */
   screen?: ScreenInfo;
+  /** Портрет обучения: как этому человеку лучше подавать материал. */
+  learning?: {
+    strategy?: { summary: string; mentorNote: string; source: string };
+    measured: string[];
+    self: string[];
+    hypotheses: string[];
+    rejected: string[];
+  };
 }
 
 /** Только срез экрана — когда ученик не разрешил передавать сводку прогресса. */
@@ -78,5 +87,19 @@ export function buildTutorContext(m: Memory, currentLesson?: { id: string; title
     dueForReview: dueTopics(m, now).map((id) => TOPIC_BY_ID[id]?.title ?? id),
     nextStep: next ? `День ${next.day}: ${next.title}` : undefined,
     currentLesson,
+    learning: learningContext(m, now, clean),
+  };
+}
+
+function learningContext(m: Memory, now: Date, clean: (s: string) => string): TutorContext['learning'] {
+  const p = portrait(m, now);
+  const s = m.learner.strategy;
+  if (!s && !p.measured.length && !p.self.length) return undefined;
+  return {
+    strategy: s ? { summary: s.summary, mentorNote: s.mentorNote, source: s.source } : undefined,
+    measured: p.measured.map((n) => n.text),
+    self: p.self.map((n) => clean(n.text)).slice(-8),
+    hypotheses: p.hypotheses.filter((n) => !n.rejected).map((n) => n.text),
+    rejected: p.hypotheses.filter((n) => n.rejected).map((n) => n.text),
   };
 }

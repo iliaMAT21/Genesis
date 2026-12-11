@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
-import { createTutor, aiAvailability, wakeServer, type TutorIntent } from '../../core/ai/tutor';
+import { createTutor, aiAvailability, wakeServer, aiEndpoint, type TutorIntent } from '../../core/ai/tutor';
 import { buildTutorContext, screenOnlyContext, type TutorContext } from '../../core/ai/context';
 import { compactScreen, type ScreenInfo } from '../../core/ai/screen';
 import { recordQuestion, uid } from '../../core/learning/engine';
@@ -41,8 +41,8 @@ export function useTutorChat() {
 
   // Бесплатный хостинг засыпает: будим сервер, пока ученик набирает вопрос.
   useEffect(() => {
-    if (availability.ai) wakeServer(memory.settings.aiServerUrl);
-  }, [availability.ai, memory.settings.aiServerUrl]);
+    if (availability.ai) wakeServer(aiEndpoint(memory.settings).url);
+  }, [availability.ai, memory.settings]);
 
   const pushMessage = (msg: ChatMessage) => {
     if (memory.consent.storeChat) {

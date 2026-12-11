@@ -43,8 +43,19 @@ await page.getByRole('button', { name: 'Дальше', exact: true }).click();
 await shot('02b-goal');
 await page.getByRole('button', { name: 'Дальше', exact: true }).click();
 await page.getByText('Начать исследование').click();
+// Знакомство «как тебе лучше учиться» (без ИИ — заготовленные вопросы).
+await page.getByText(/без ИИ: вопросы заготовлены заранее/).waitFor();
+await shot('02c-intake');
+// Ответы, которые не меняют порядок блоков (проверки ниже рассчитаны на порядок урока по умолчанию).
+for (const [i, pick] of [1, 1, 0, 0, 2].entries()) {
+  await page.locator('button.option').nth(pick).click();
+  await page.getByRole('button', { name: i < 4 ? 'Дальше' : 'Готово', exact: true }).click();
+}
+await page.getByText('Подача настроена под тебя').waitFor();
+await shot('02d-intake-result');
+await page.getByText('Начать учиться').click();
 await page.getByText('Один день в GENESIS').waitFor();
-await shot('02c-guide');
+await shot('02e-guide');
 await page.getByText('Понятно, начинаем').click();
 await page.getByText(/пройдено 0 из 30/).waitFor();
 await shot('03-today');
