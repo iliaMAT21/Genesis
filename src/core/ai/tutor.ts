@@ -94,7 +94,15 @@ export async function checkServer(url: string, token: string): Promise<ServerSta
       signal: timeoutSignal(HEALTH_TIMEOUT_MS),
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.json()).error ?? '';
+      } catch {
+        /* не JSON */
+      }
+      return { ok: false, error: detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}` };
+    }
     const data = await res.json();
     return { ok: !!data.ok, model: data.model, models: Array.isArray(data.models) ? data.models : data.model ? [data.model] : [], usage: data.usage, error: data.ok ? undefined : data.error };
   } catch (e) {

@@ -25,6 +25,7 @@
  *   GENESIS_STATIC_DIR     — папка со сборкой PWA для раздачи с того же сервера (по умолчанию ../dist, если есть).
  */
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, extname, resolve, dirname } from 'node:path';
@@ -36,7 +37,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
 const MODEL = process.env.GENESIS_MODEL || 'claude-opus-5-5';
 const EFFORT = process.env.GENESIS_EFFORT || 'medium';
-const ACCESS_TOKEN = process.env.GENESIS_ACCESS_TOKEN || '';
+// Пробелы и переносы строк при копировании с телефона не должны ломать вход.
+const ACCESS_TOKEN = (process.env.GENESIS_ACCESS_TOKEN || '').replace(/\s+/g, '');
 const ALLOWED_ORIGIN = process.env.GENESIS_ALLOWED_ORIGIN || '*';
 const STATIC_DIR = resolve(process.env.GENESIS_STATIC_DIR || join(__dirname, '..', 'dist'));
 const HAS_KEY = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -132,9 +134,22 @@ function cors(req) {
   };
 }
 
+/** Токен из заголовка Authorization: Bearer … (пробелы внутри и по краям отбрасываются). */
+function tokenFrom(req) {
+  const h = String(req.headers.authorization || '');
+  return h.replace(/^Bearer\s+/i, '').replace(/\s+/g, '');
+}
 function authorized(req) {
   if (!ACCESS_TOKEN) return true;
-  return req.headers.authorization === `Bearer ${ACCESS_TOKEN}`;
+  const got = Buffer.from(tokenFrom(req));
+  const want = Buffer.from(ACCESS_TOKEN);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+/** Понятная причина отказа — без раскрытия самого токена. */
+function authError(req) {
+  const got = tokenFrom(req);
+  if (!got) return 'Сервер требует токен доступа, а приложение его не прислало.';
+  return `Токен не совпадает с GENESIS_ACCESS_TOKEN на сервере (прислано символов: ${got.length}, ожидается: ${ACCESS_TOKEN.length}). Скопируй токен целиком или задай на сервере свой простой пароль.`;
 }
 
 async function readBody(req, limit = 200_000) {
@@ -266,7 +281,7 @@ export const server = createServer(async (req, res) => {
     // Проверка живости для хостинга: без токена и без каких-либо данных.
     if (pathname === '/healthz') return send(res, 200, { ok: true }, headers);
     if (pathname.startsWith('/api/')) {
-      if (!authorized(req)) return send(res, 401, { error: 'Неверный токен доступа.' }, headers);
+      if (!authorized(req)) return send(res, 401, { error: authError(req) }, headers);
       const ip = req.socket.remoteAddress || 'unknown';
       if (rateLimited(ip)) return send(res, 429, { error: 'Слишком много запросов. Подожди минуту.' }, headers);
       if (pathname === '/api/health' && req.method === 'GET') {

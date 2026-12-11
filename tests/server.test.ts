@@ -61,6 +61,19 @@ describe('серверный адаптер ИИ', () => {
     expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
   });
 
+  it('токен с пробелами и переносом строки (копирование с телефона) принимается', async () => {
+    const res = await fetch(`${base}/api/health`, { headers: { Authorization: 'Bearer  test- token ' } });
+    expect(res.status).toBe(200);
+  });
+
+  it('неверный токен — 401 с понятной причиной, без раскрытия токена', async () => {
+    const res = await fetch(`${base}/api/health`, { headers: { Authorization: 'Bearer abc' } });
+    expect(res.status).toBe(401);
+    const err = (await res.json()).error as string;
+    expect(err).toMatch(/прислано символов: 3, ожидается: 10/);
+    expect(err).not.toMatch(/test-token/);
+  });
+
   it('/healthz отвечает без токена и ничего не раскрывает', async () => {
     const res = await fetch(`${base}/healthz`);
     expect(res.status).toBe(200);

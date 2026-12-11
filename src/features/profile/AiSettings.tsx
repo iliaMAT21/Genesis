@@ -25,10 +25,10 @@ export function AiSettings() {
     if (!/^https?:\/\//.test(url)) return toast('Адрес должен начинаться с https://');
     update((m) => {
       m.settings.aiServerUrl = url;
-      m.settings.aiAccessToken = token.trim();
+      m.settings.aiAccessToken = token.replace(/\s+/g, '');
     });
     setChecking(true);
-    const res = await checkServer(url, token.trim());
+    const res = await checkServer(url, token.replace(/\s+/g, ''));
     setChecking(false);
     setStatus(res);
     toast(res.ok ? 'Сервер отвечает.' : `Сервер не отвечает: ${res.error}`);
