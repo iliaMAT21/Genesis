@@ -5,8 +5,10 @@ import { App } from '../src/App';
 import { MemoryProvider } from '../src/ui/MemoryContext';
 import { __resetDbConnection } from '../src/core/memory/db';
 
-beforeEach(() => {
+beforeEach(async () => {
   cleanup();
+  // Дать завершиться отложенным сохранениям прошлого теста: они пишут и в зеркало localStorage.
+  await new Promise((r) => setTimeout(r, 50));
   globalThis.indexedDB = new IDBFactory();
   __resetDbConnection();
   window.location.hash = '';

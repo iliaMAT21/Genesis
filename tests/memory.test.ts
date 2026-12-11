@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { loadMemory, saveMemory, backupMemory, listBackups, restoreBackup, __resetDbConnection } from '../src/core/memory/db';
+import { loadMemory, saveMemory, saveMirrorNow, backupMemory, listBackups, restoreBackup, pickFresher, __resetDbConnection } from '../src/core/memory/db';
 import { exportMemory, parseImport, ImportError, migrateMemory } from '../src/core/memory/io';
 import { createEmptyMemory } from '../src/core/memory/defaults';
 import { redactSensitive, sanitizeForStorage } from '../src/core/memory/privacy';
@@ -22,6 +22,41 @@ describe('IndexedDB', () => {
     const again = await loadMemory();
     expect(again.profile.onboarded).toBe(true);
     expect(again.questions[0].text).toBe('Что такое время?');
+  });
+
+  it('профиль переживает перезапуск, даже если IndexedDB не успела записать (зеркало)', async () => {
+    const m = await loadMemory();
+    m.profile.onboarded = true;
+    m.profile.interests = ['physics'];
+    m.updatedAt = new Date(Date.now() + 1000).toISOString();
+    // Синхронная копия сделана, а запись в IndexedDB «не успела» (приложение закрыли).
+    saveMirrorNow(m);
+    __resetDbConnection(true);
+    const again = await loadMemory();
+    expect(again.profile.onboarded).toBe(true);
+    expect(again.profile.interests).toEqual(['physics']);
+    // И восстановленная память записана обратно в IndexedDB.
+    __resetDbConnection();
+    expect((await loadMemory()).profile.onboarded).toBe(true);
+  });
+
+  it('если IndexedDB стёрта, память поднимается из зеркала', async () => {
+    const m = await loadMemory();
+    m.profile.onboarded = true;
+    await saveMemory(m);
+    globalThis.indexedDB = new IDBFactory();
+    __resetDbConnection(true);
+    expect((await loadMemory()).profile.onboarded).toBe(true);
+  });
+
+  it('выбор копии: пройденное знакомство важнее, затем свежесть', () => {
+    const a = { profile: { onboarded: true }, updatedAt: '2026-01-01' };
+    const b = { profile: { onboarded: false }, updatedAt: '2026-06-01' };
+    const c = { profile: { onboarded: true }, updatedAt: '2026-03-01' };
+    expect(pickFresher(a, b)).toBe(a);
+    expect(pickFresher(a, c)).toBe(c);
+    expect(pickFresher(null, b)).toBe(b);
+    expect(pickFresher(null, null)).toBeNull();
   });
 
   it('хранит не больше 8 резервных копий и восстанавливает их', async () => {
