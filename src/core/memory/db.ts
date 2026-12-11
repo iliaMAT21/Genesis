@@ -193,7 +193,7 @@ export async function saveMemory(memory: Memory): Promise<void> {
   await withRetry((d) => d.put('memory', memory, MAIN_KEY));
 }
 
-/** Сведения о хранилище — для раздела «Профиль»: помогают понять, почему данные могли пропасть. */
+/** Сведения о хранилище — для раздела «Настройки → Резервная копия»: помогают понять, почему данные могли пропасть. */
 export interface StorageInfo {
   mode: 'indexeddb' | 'localstorage' | 'session';
   persisted: boolean | null;

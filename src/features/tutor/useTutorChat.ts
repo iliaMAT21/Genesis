@@ -80,7 +80,7 @@ export function useTutorChat() {
       pushMessage({ id: uid('m'), role: 'tutor', text: reply.text, date: new Date().toISOString(), demo: reply.demo });
     } catch (e) {
       const err = e instanceof Error ? e.message : String(e);
-      pushMessage({ id: uid('m'), role: 'tutor', text: `Не удалось связаться с ИИ-сервером: ${err}. Проверь адрес и токен в разделе «Профиль → ИИ-наставник». Вопрос сохранён.`, date: new Date().toISOString(), demo: true });
+      pushMessage({ id: uid('m'), role: 'tutor', text: `Не удалось связаться с ИИ-сервером: ${err}. Проверь адрес и токен в разделе «Настройки → ИИ-наставник». Вопрос сохранён.`, date: new Date().toISOString(), demo: true });
     } finally {
       setBusy(false);
     }

@@ -119,7 +119,7 @@ export function MentorDock({ raised, fallbackWhere }: { raised: boolean; fallbac
         </div>
         <div className="mentor-foot">
           {tutor.kind === 'demo' ? (
-            <span className="faint small">Локальный режим: поиск по урокам, а не ИИ. Подключить ИИ — Профиль → ИИ-наставник.</span>
+            <span className="faint small">Локальный режим: поиск по урокам, а не ИИ. Подключить ИИ — Настройки → ИИ-наставник.</span>
           ) : (
             <span className="faint small">Вопросы с «?» сохраняются в «Мои вопросы».</span>
           )}

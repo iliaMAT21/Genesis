@@ -44,8 +44,8 @@ describe('интерфейс', () => {
     await completeOnboarding();
     expect(await screen.findByText('Что такое знания?', { selector: 'h2' })).toBeTruthy();
     expect(screen.getByText(/пройдено 0 из 30/)).toBeTruthy();
-    // Три вкладки: меньше выбора на виду.
-    expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getAllByRole('button').length).toBe(3);
+    // Четыре вкладки: путь, карта, профиль, настройки.
+    expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getAllByRole('button').map((b) => b.textContent?.replace(/^[^А-Яа-яЁё]+/, ''))).toEqual(['Сегодня', 'Карта', 'Профиль', 'Настройки']);
     // На компьютере те же разделы есть в боковом меню (на телефоне оно скрыто стилями).
     expect(within(screen.getByRole('navigation', { name: 'Меню' })).getByRole('button', { name: /Мой вопрос/ })).toBeTruthy();
     // Один главный шаг с объяснением, почему он сейчас, и место на пути.
@@ -129,5 +129,25 @@ describe('интерфейс', () => {
     fireEvent.click(screen.getByText('Играть'));
     fireEvent.click(await screen.findByText('Старт'));
     expect(await screen.findByText(/60 с/)).toBeTruthy();
+  });
+
+  it('профиль — учёба и память, служебное — в настройках', async () => {
+    await completeOnboarding();
+    await screen.findByText('Что такое знания?', { selector: 'h2' });
+    const goto = (h: string) =>
+      act(() => {
+        window.location.hash = h;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+    goto('#/me');
+    expect(await screen.findByText('Интересы, цель и формат')).toBeTruthy();
+    expect(screen.getByText('Темы и результаты тестов')).toBeTruthy();
+    expect(screen.getByText('Ошибки и пробелы')).toBeTruthy();
+    expect(screen.queryByText('ИИ-наставник')).toBeNull();
+    expect(screen.queryByText('Резервная копия')).toBeNull();
+    goto('#/settings');
+    expect(await screen.findByRole('heading', { name: 'Настройки' })).toBeTruthy();
+    for (const t of ['ИИ-наставник', 'Телефон и компьютер', 'Резервная копия', 'Текст и анимация', 'Приватность', 'Пакеты знаний', 'Как устроен GENESIS', 'Удалить всю память']) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Интересы, цель и формат')).toBeNull();
   });
 });

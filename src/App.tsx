@@ -1,7 +1,7 @@
 import { useMemory } from './ui/MemoryContext';
 import { useRoute, go } from './ui/router';
 import { Starfield } from './ui/Starfield';
-import { MORE } from './ui/sections';
+import { MORE, tabOf } from './ui/sections';
 import { Onboarding } from './features/onboarding/Onboarding';
 import { Today } from './features/today/Today';
 import { KnowledgeMap } from './features/map/KnowledgeMap';
@@ -11,6 +11,7 @@ import { Lab } from './features/lab/Lab';
 import { Tutor } from './features/tutor/Tutor';
 import { MentorDock } from './features/tutor/MentorDock';
 import { Profile } from './features/profile/Profile';
+import { Settings } from './features/profile/Settings';
 import { Review } from './features/review/Review';
 import { Program } from './features/program/Program';
 import { PlanDayScreen } from './features/plan/PlanDayScreen';
@@ -26,11 +27,12 @@ import { useEffect } from 'react';
 import { applyTextSize } from './core/personal';
 import type { LessonMode } from './core/types';
 
-/** Три вкладки: путь, карта, профиль. Всё остальное — в «Профиле» (на компьютере — в свёрнутом «Ещё»). */
+/** Четыре вкладки: путь, карта, профиль (учёба и память), настройки (служебное). На компьютере дополнительные разделы — в свёрнутом «Ещё». */
 const TABS = [
   { id: 'today', label: 'Сегодня', ico: '✦' },
   { id: 'map', label: 'Карта', ico: '◎' },
   { id: 'me', label: 'Профиль', ico: '◈' },
+  { id: 'settings', label: 'Настройки', ico: '⚙\uFE0E' },
 ] as const;
 
 /** Боковое меню для широкого экрана (на телефоне скрыто, там нижние вкладки). */
@@ -68,7 +70,7 @@ function SyncBadge() {
   const s = memory.settings.sync;
   const on = s.provider === 'gist' && !!s.token;
   return (
-    <button className="side-item small" onClick={() => go('me')} title="Синхронизация телефона и компьютера">
+    <button className="side-item small" onClick={() => go('settings')} title="Синхронизация телефона и компьютера">
       {!on ? '⇅ Синхронизация выключена' : syncing ? '⇅ Синхронизирую…' : s.lastError ? '⚠ Ошибка синхронизации' : `⇅ Синхронизировано ${s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''}`}
     </button>
   );
@@ -109,6 +111,7 @@ const SECTION_LABEL: Record<string, string> = {
   today: 'Главный экран «Сегодня»',
   map: 'Карта знаний',
   me: 'Профиль',
+  settings: 'Настройки',
   lab: 'Лаборатория',
   review: 'Повторение',
   program: 'Весь путь: 30 дней',
@@ -165,6 +168,9 @@ export function App() {
     case 'me':
       screen = <Profile />;
       break;
+    case 'settings':
+      screen = <Settings />;
+      break;
     case 'review':
       screen = <Review />;
       showTabs = false;
@@ -206,7 +212,7 @@ export function App() {
       screen = <Today />;
   }
 
-  const activeTab = section === 'topic' ? 'map' : section === 'program' ? 'today' : MORE.some((t) => t.id === section) ? 'me' : section;
+  const activeTab = tabOf(section);
 
   return (
     <div className={`app with-side ${reduce ? 'reduce-motion' : ''}`}>
@@ -218,7 +224,7 @@ export function App() {
       {section !== 'tutor' && <MentorDock raised={!showTabs} fallbackWhere={SECTION_LABEL[section] ?? SECTION_LABEL.today} />}
       {showTabs && (
         <nav className="tabbar" aria-label="Разделы">
-          <div className="tabbar-inner">
+          <div className="tabbar-inner" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
             {TABS.map((t) => (
               <button key={t.id} className={`tab ${activeTab === t.id ? 'active' : ''}`} onClick={() => go(t.id)} aria-current={activeTab === t.id ? 'page' : undefined}>
                 <span className="ico" aria-hidden="true">
