@@ -9,7 +9,7 @@ import { DISCIPLINES, TOPIC_BY_ID } from '../../content/disciplines';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { parseImport, ImportError } from '../../core/memory/io';
 import { exportBackup } from '../../ui/backup';
-import { listBackups, restoreBackup } from '../../core/memory/db';
+import { listBackups, restoreBackup, storageInfo, type StorageInfo } from '../../core/memory/db';
 import { createEmptyMemory } from '../../core/memory/defaults';
 import { masteryState, understandingScore, MASTERY_LABEL } from '../../core/learning/mastery';
 import { MODE_INFO, type DisciplineId, type LessonMode } from '../../core/types';
@@ -44,6 +44,10 @@ export function Profile() {
   useEffect(() => {
     listBackups().then(setBackups).catch(() => {});
   }, [memory]);
+  const [store, setStore] = useState<StorageInfo | null>(null);
+  useEffect(() => {
+    storageInfo().then(setStore).catch(() => {});
+  }, []);
 
   const progress = Object.values(memory.progress).sort((a, b) => (b.lastStudiedAt ?? '').localeCompare(a.lastStudiedAt ?? ''));
   const attempts = progress.flatMap((p) => p.attempts.map((a) => ({ ...a, topicId: p.topicId }))).sort((a, b) => b.date.localeCompare(a.date));
@@ -365,6 +369,17 @@ export function Profile() {
         <p className="small" style={{ marginTop: 0 }}>
           Прогресс хранится только на этом iPhone. Если удалить приложение или очистить данные Safari, восстановить его можно <b>только из файла копии</b>. Сохраняй копию раз в неделю: «Сохранить копию» → «Сохранить в Файлы».
         </p>
+        {store && (
+          <p className="faint small">
+            Память создана {formatDateTime(memory.profile.createdAt)} · открыто {store.standalone ? 'с экрана «Домой»' : 'в браузере'} ·{' '}
+            {store.mode === 'session' ? 'сохранение недоступно' : store.persisted ? 'хранилище постоянное' : 'браузер может очистить данные'}
+          </p>
+        )}
+        {store && !store.standalone && store.mode !== 'session' && (
+          <p className="small" style={{ color: 'var(--amber)' }}>
+            Safari стирает данные сайтов, которые не открывали 7 дней, и не хранит их в режиме «Частный доступ». Надёжнее открывать GENESIS с иконки на экране «Домой». У иконки своё хранилище: сохрани здесь копию и загрузи её там при первом запуске.
+          </p>
+        )}
         <p className="faint small">Последняя копия: {memory.settings.lastExportAt ? formatDateTime(memory.settings.lastExportAt) : 'ещё не сохранялась'}.</p>
         <label className="check">
           <input type="checkbox" checked={includeChat} onChange={(e) => setIncludeChat(e.target.checked)} />

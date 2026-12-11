@@ -17,14 +17,71 @@ let dbPromise: Promise<IDBPDatabase> | null = null;
 
 function db(): Promise<IDBPDatabase> {
   if (!dbPromise) {
-    dbPromise = openDB(DB_NAME, DB_VERSION, {
+    const p = openDB(DB_NAME, DB_VERSION, {
       upgrade(database) {
         if (!database.objectStoreNames.contains('memory')) database.createObjectStore('memory');
         if (!database.objectStoreNames.contains('backups')) database.createObjectStore('backups', { autoIncrement: true });
       },
+      // iOS иногда рвёт соединение с IndexedDB, пока приложение в фоне
+      // («Connection to Indexed Database server lost»). Тогда открываем заново при следующем обращении.
+      terminated() {
+        if (dbPromise === p) dbPromise = null;
+      },
+    });
+    dbPromise = p;
+    p.catch(() => {
+      if (dbPromise === p) dbPromise = null;
     });
   }
   return dbPromise;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Повторить действие с IndexedDB, переоткрыв соединение: сбои на iOS обычно временные. */
+async function withRetry<T>(fn: (d: IDBPDatabase) => Promise<T>, attempts = 3): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn(await db());
+    } catch (e) {
+      last = e;
+      dbPromise = null;
+      if (i < attempts - 1) await sleep(150 * (i + 1));
+    }
+  }
+  throw last;
+}
+
+/* ── Зеркало в localStorage ──
+ * Каждое сохранение сразу и синхронно пишет копию памяти в localStorage. Если iOS закроет приложение
+ * раньше, чем IndexedDB успеет записать, или база окажется пустой/недоступной при следующем запуске,
+ * память восстановится из зеркала. При загрузке берётся более полная и свежая из двух копий. */
+function writeMirror(memory: Memory) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(memory));
+  } catch {
+    /* нет места или localStorage недоступен — IndexedDB остаётся основным хранилищем */
+  }
+}
+
+function readMirror(): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Какая из двух копий памяти лучше: пройденное знакомство важнее, затем — более позднее изменение. */
+export function pickFresher<T extends { profile?: { onboarded?: boolean }; updatedAt?: string }>(a: T | null | undefined, b: T | null | undefined): T | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  const ao = !!a.profile?.onboarded;
+  const bo = !!b.profile?.onboarded;
+  if (ao !== bo) return ao ? a : b;
+  return (b.updatedAt ?? '') > (a.updatedAt ?? '') ? b : a;
 }
 
 /**
@@ -47,7 +104,7 @@ function lsAvailable(): boolean {
 
 export async function loadMemory(): Promise<Memory> {
   try {
-    return await loadFromIdb();
+    return await withRetry(loadFromIdb);
   } catch {
     if (lsAvailable()) {
       storageMode = 'localstorage';
@@ -59,13 +116,24 @@ export async function loadMemory(): Promise<Memory> {
   }
 }
 
-async function loadFromIdb(): Promise<Memory> {
-  const d = await db();
-  const raw = await d.get('memory', MAIN_KEY);
+async function loadFromIdb(d: IDBPDatabase): Promise<Memory> {
+  const stored = await d.get('memory', MAIN_KEY);
+  const mirror = readMirror();
+  const raw = pickFresher(stored, mirror);
   if (!raw) {
     const fresh = createEmptyMemory();
     await d.put('memory', fresh, MAIN_KEY);
+    writeMirror(fresh);
     return fresh;
+  }
+  if (raw !== stored) {
+    // В базе нет памяти или она старее зеркала (запись не успела завершиться) — восстанавливаем из зеркала.
+    // Прежнее содержимое базы сохраняем в резервных копиях.
+    if (stored) {
+      await d.add('backups', { date: new Date().toISOString(), reason: 'Перед восстановлением из запасной копии', memory: stored });
+      await trimBackups(d);
+    }
+    await d.put('memory', raw, MAIN_KEY);
   }
   const fromVersion = typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 0;
   if (fromVersion > MEMORY_SCHEMA_VERSION) {
@@ -108,22 +176,48 @@ export async function weeklySnapshot(memory: Memory, now: Date = new Date()): Pr
   return true;
 }
 
+/** Синхронная часть сохранения: зеркало в localStorage. Вызывается сразу при каждом изменении. */
+export function saveMirrorNow(memory: Memory): void {
+  if (readOnlyReason || storageMode === 'session') return;
+  writeMirror(memory);
+}
+
 export async function saveMemory(memory: Memory): Promise<void> {
   if (readOnlyReason) return;
-  if (storageMode === 'localstorage') return localStorage.setItem(LS_KEY, JSON.stringify(memory));
   if (storageMode === 'session') {
     sessionCopy = memory;
     return;
   }
-  const d = await db();
-  await d.put('memory', memory, MAIN_KEY);
+  writeMirror(memory);
+  if (storageMode === 'localstorage') return;
+  await withRetry((d) => d.put('memory', memory, MAIN_KEY));
+}
+
+/** Сведения о хранилище — для раздела «Профиль»: помогают понять, почему данные могли пропасть. */
+export interface StorageInfo {
+  mode: 'indexeddb' | 'localstorage' | 'session';
+  persisted: boolean | null;
+  standalone: boolean;
+}
+export async function storageInfo(): Promise<StorageInfo> {
+  let persisted: boolean | null = null;
+  try {
+    persisted = (await navigator.storage?.persisted?.()) ?? null;
+  } catch {
+    persisted = null;
+  }
+  const standalone =
+    (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return { mode: storageMode, persisted, standalone };
 }
 
 export async function backupMemory(memory: Memory, reason: string): Promise<void> {
   if (storageMode !== 'indexeddb') return;
-  const d = await db();
-  await d.add('backups', { date: new Date().toISOString(), reason, memory });
-  await trimBackups(d);
+  await withRetry(async (d) => {
+    await d.add('backups', { date: new Date().toISOString(), reason, memory });
+    await trimBackups(d);
+  });
 }
 
 export async function listBackups(): Promise<{ key: IDBValidKey; date: string; reason: string }[]> {
@@ -141,8 +235,15 @@ export async function restoreBackup(key: IDBValidKey): Promise<Memory | null> {
 }
 
 /** Только для тестов. */
-export function __resetDbConnection() {
+export function __resetDbConnection(keepMirror = false) {
   dbPromise = null;
+  if (!keepMirror) {
+    try {
+      localStorage.removeItem(LS_KEY);
+    } catch {
+      /* нет localStorage */
+    }
+  }
   storageMode = 'indexeddb';
   readOnlyReason = null;
 }

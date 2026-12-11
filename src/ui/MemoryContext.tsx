@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Memory } from '../core/memory/schema';
-import { loadMemory, saveMemory, backupMemory, weeklySnapshot } from '../core/memory/db';
+import { loadMemory, saveMemory, saveMirrorNow, backupMemory, weeklySnapshot } from '../core/memory/db';
 import { loadInstalledPacks } from '../content/packs';
 import { rebalanceAfterBreak } from '../core/learning/engine';
 import { mergeMemory } from '../core/sync/merge';
@@ -47,6 +47,8 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const persist = useCallback((m: Memory) => {
+    // Сначала синхронная копия: она переживёт закрытие приложения, даже если IndexedDB не успеет записать.
+    saveMirrorNow(m);
     saveQueue.current = saveQueue.current.then(() => saveMemory(m)).catch((e) => console.error('Не удалось сохранить память', e));
   }, []);
 
