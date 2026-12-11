@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useMemory } from '../../ui/MemoryContext';
 import { go } from '../../ui/router';
-import { recommend, dueCards, nextPlanDay, isPlanDayDone, type Recommendation } from '../../core/learning/engine';
+import { recommend, todaysReview, nextPlanDay, isPlanDayDone, type Recommendation } from '../../core/learning/engine';
 import { pathPosition, PATH_STAGES } from '../../content/path';
 import { MODE_INFO, type LessonMode } from '../../core/types';
 import { LESSON_BY_ID } from '../../content/lessons';
@@ -55,8 +55,11 @@ export function Today() {
   currentPlan = memory.plan;
   const now = new Date();
   const recs = useMemo(() => recommend(memory, now), [memory]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hero = recs.find((r) => r.kind !== 'review-cards') ?? recs[0];
-  const cards = dueCards(memory, now).length;
+  // Главный шаг — всегда новое. Повторение пройденного не занимает его место.
+  const hero = recs.find((r) => r.kind !== 'review-cards' && r.kind !== 'review-topic') ?? recs[0];
+  const portion = todaysReview(memory, now);
+  const portionSize = portion.cardIds.length + portion.topicIds.length * 3;
+  const heroIsReview = hero?.kind === 'review-cards' || hero?.kind === 'review-topic';
 
   const picks = dailyPicks(now);
   const riddleToday = memory.game.riddles.find((r) => dayKey(r.date) === dayKey(now));
@@ -129,13 +132,13 @@ export function Today() {
         </div>
       )}
 
-      {cards > 0 && (
+      {portionSize > 0 && !heroIsReview && (
         <button className="card tap" onClick={() => go('review')}>
           <div className="row">
             <span style={{ fontSize: 20 }}>↻</span>
             <div className="spacer">
-              <div style={{ fontWeight: 600 }}>Повторить · {cards}</div>
-              <div className="small dim">2–3 минуты, пока не забылось.</div>
+              <div style={{ fontWeight: 600 }}>Закрепить пройденное · {portionSize} {portionSize === 1 ? 'вопрос' : portionSize < 5 ? 'вопроса' : 'вопросов'}</div>
+              <div className="small dim">Пара минут. Сделал — на сегодня всё, дальше только новое.</div>
             </div>
             <span className="faint">›</span>
           </div>
@@ -191,6 +194,10 @@ export function Today() {
             </div>
             <span className="faint">›</span>
           </div>
+        </button>
+
+        <button className="link-row" onClick={() => go('program')}>
+          Вернуться к пройденному — весь путь ›
         </button>
 
         <button className="link-row" onClick={() => go('me')}>

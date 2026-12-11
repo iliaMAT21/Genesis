@@ -1,5 +1,5 @@
 import { useMemory } from '../../ui/MemoryContext';
-import { currentProgramDay, isPlanDayDone, moveDay, nextPlanDay } from '../../core/learning/engine';
+import { currentProgramDay, isOptionalReviewDay, isPlanDayDone, moveDay, nextPlanDay } from '../../core/learning/engine';
 import type { PlanDay } from '../../core/types';
 import { go } from '../../ui/router';
 import { formatDateTime } from '../../ui/components';
@@ -38,7 +38,7 @@ export function Program() {
       <h1>30 дней фундамента</h1>
       <p className="dim small">
         Четыре этапа, каждый отвечает на один вопрос и готовит следующий. Порядок выбран так, чтобы каждая тема опиралась на предыдущую: решать, с чего начать, не нужно. Пройдено {done} из {memory.plan.length}, календарный день {today}. При пробелах
-        путь сам добавит короткие уроки.
+        путь сам добавит короткие уроки. Любой пройденный день можно открыть снова — по желанию, путь от этого не откатывается.
       </p>
       <div className="progress" style={{ margin: '10px 0 18px' }}>
         <i style={{ width: `${(done / memory.plan.length) * 100}%` }} />
@@ -46,6 +46,7 @@ export function Program() {
       {memory.plan.map((d, i) => {
         const isDone = isPlanDayDone(memory, d, now);
         const isNext = d === next;
+        const optional = !isDone && isOptionalReviewDay(memory, d, now);
         const pos = pathPosition(memory.plan, d);
         const stageHead = pos && pos.stage.id !== lastStage ? pos : undefined;
         if (pos) lastStage = pos.stage.id;
@@ -85,6 +86,7 @@ export function Program() {
                   <div className="small faint">
                     {KIND[d.kind]}
                     {d.addedBy === 'adaptive' && ' · добавлено адаптацией'}
+                    {optional && ' · по желанию'}
                   </div>
                   <div style={{ fontWeight: 600 }}>{d.title}</div>
                   {isNext && pos?.why && (

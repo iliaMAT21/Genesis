@@ -3,7 +3,7 @@
 Персональное образовательное PWA для iPhone. Пользователь пишет по-русски — интерфейс, контент, документация и комментарии в коде на русском.
 
 ## Команды
-- `npm run dev` — разработка; `npm test` — vitest (134 теста); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
+- `npm run dev` — разработка; `npm test` — vitest (137 тестов); `npm run check:full` — все экраны и кнопки на телефоне и компьютере; `npm run typecheck`; `npm run build`.
 - `npm run check:mobile` — Playwright на экране 393×852 @3x: скриншоты в `mobile-shots/`, ошибки консоли, горизонтальный скролл, кнопки < 30px, офлайн. Нужен Chrome (`CHROME_PATH`).
 - `npm run icons` — PNG-иконки из `public/icons/icon.svg`.
 - Сервер ИИ: `cd server && npm install && node index.mjs` (env — `server/.env.example`).
