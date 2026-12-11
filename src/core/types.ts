@@ -101,7 +101,10 @@ export type WidgetId =
   | 'natural-selection'
   | 'neuron'
   | 'bat-and-ball'
-  | 'tech-chain';
+  | 'tech-chain'
+  | 'coins'
+  | 'bits'
+  | 'lever';
 
 export interface Source {
   title: string;
@@ -118,6 +121,13 @@ export interface ChoiceOption {
   misconception?: string;
   /** Пояснение, почему этот вариант верный/неверный. */
   feedback: string;
+}
+
+/** Предположение до опыта. Неверный вариант — не «ошибка», а гипотеза, которую опыт опроверг. */
+export interface ChallengePredict {
+  prompt: string;
+  options: { text: string; misconception?: string }[];
+  correct: number;
 }
 
 export interface ChoiceQuestion {
@@ -137,6 +147,11 @@ export type LessonBlock =
   | { type: 'analogy'; level: BlockLevel; text: string }
   | { type: 'widget'; level: BlockLevel; widget: WidgetId; caption: string }
   | { type: 'check'; level: BlockLevel; question: ChoiceQuestion }
+  /**
+   * «Сделай сам»: предположи → попробуй в модели → пойми, почему так.
+   * target — событие виджета, означающее, что цель достигнута (см. useGoalReport в виджетах).
+   */
+  | { type: 'challenge'; level: BlockLevel; id: string; widget: WidgetId; target: string; goal: string; predict?: ChallengePredict; why: string }
   | { type: 'explain'; level: BlockLevel; prompt: string; keyIdeas: string[]; /** Эталонное объяснение: показывается после своего текста. */ reference?: string }
   | { type: 'task'; level: BlockLevel; title: string; prompt: string; hint?: string }
   /** Задача с объективно проверяемым числовым ответом. Подсказки открываются по одной: от простой к подробной. */

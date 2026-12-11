@@ -204,6 +204,10 @@ export function validateLesson(l: Lesson, knownTopics: Set<string>, usedQuestion
   }
   for (const b of l.blocks ?? []) {
     if (b.type === 'problem' && !(typeof b.answer === 'number' && b.tolerance >= 0)) e.push(`${at}: у задачи «${b.title}» нужен числовой ответ и допуск.`);
+    if (b.type === 'challenge') {
+      if (!b.id || !b.widget || !b.target || !b.goal || !b.why) e.push(`${at}: у блока «Сделай сам» нужны id, widget, target, goal и why.`);
+      if (b.predict && !(b.predict.correct >= 0 && b.predict.correct < b.predict.options.length)) e.push(`${at}: у предположения ${b.id} неверный индекс ответа.`);
+    }
   }
   if (!Array.isArray(l.sources) || l.sources.length < 2) e.push(`${at}: нужно не меньше 2 источников.`);
   for (const s of l.sources ?? []) if (s.url && !s.url.startsWith('https://')) e.push(`${at}: ссылка источника должна быть https.`);

@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useGoalReport } from './goal';
 
 /* ───────────── 2. Эратосфен ───────────── */
 
 export function Eratosthenes() {
+  const report = useGoalReport();
   const [angle, setAngle] = useState(7.2);
   const [dist, setDist] = useState(800);
   const circumference = (360 / angle) * dist;
   const err = ((circumference - 40075) / 40075) * 100;
+  const accurate = Math.abs(err) < 2;
+  useEffect(() => {
+    if (accurate) report(`accurate@${dist}`);
+  }, [accurate, dist, report]);
   // Диаграмма: угол визуально увеличен в 3 раза, чтобы его было видно.
   const vis = (angle * 3 * Math.PI) / 180;
   const cx = 150;
@@ -127,9 +133,11 @@ export function CosmicScale() {
 /* ───────────── 7. Нейрон ───────────── */
 
 export function Neuron() {
+  const report = useGoalReport();
   const [inputs, setInputs] = useState([true, false, false]);
   const [weights, setWeights] = useState([0.6, 0.6, -0.8]);
-  const [threshold, setThreshold] = useState(1);
+  // Начальный порог — «ИЛИ»: задача собрать «И» не должна быть решена заранее.
+  const [threshold, setThreshold] = useState(0.5);
   const sum = inputs.reduce((s, on, k) => s + (on ? weights[k] : 0), 0);
   const fires = sum >= threshold;
   const andSolved = (() => {
@@ -138,6 +146,9 @@ export function Neuron() {
     return out(true, true) && !out(true, false) && !out(false, true) && !out(false, false);
   })();
   const names = ['Сигнал A', 'Сигнал B', 'Тормозящий'];
+  useEffect(() => {
+    if (andSolved) report('and');
+  }, [andSolved, report]);
 
   return (
     <div className="card">

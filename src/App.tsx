@@ -21,8 +21,6 @@ import { WeeklyReport } from './features/insight/WeeklyReport';
 import { MemoryView } from './features/insight/MemoryView';
 import { Mission } from './features/program/Mission';
 import { Guide } from './features/guide/Guide';
-import { Game } from './features/game/Game';
-import { Blitz } from './features/game/Blitz';
 import { useEffect } from 'react';
 import { applyTextSize } from './core/personal';
 import type { LessonMode } from './core/types';
@@ -115,8 +113,6 @@ const SECTION_LABEL: Record<string, string> = {
   lab: 'Лаборатория',
   review: 'Повторение',
   program: 'Весь путь: 30 дней',
-  game: 'Игра',
-  blitz: 'Игра: блиц',
   guide: 'Как устроен GENESIS',
   ask: 'Мой вопрос',
   hypotheses: 'Гипотезы',
@@ -177,13 +173,6 @@ export function App() {
       break;
     case 'program':
       screen = <Program />;
-      break;
-    case 'game':
-      screen = <Game />;
-      break;
-    case 'blitz':
-      screen = <Blitz />;
-      showTabs = false;
       break;
     case 'guide':
       screen = <Guide />;

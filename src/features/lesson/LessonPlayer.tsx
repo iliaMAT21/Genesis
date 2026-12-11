@@ -7,7 +7,7 @@ import { useScreenInfo } from '../../ui/screenContext';
 import { describeBlock, describeQuizQuestion, describeChoice, type ScreenInfo } from '../../core/ai/screen';
 import { go } from '../../ui/router';
 import { BlockView, ChoiceQuestionView } from './BlockView';
-import { recordQuiz, recordAnswer, recordProblem, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
+import { recordQuiz, recordAnswer, recordProblem, recordChallenge, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
 import { QuizResult } from './QuizResult';
 import { whyForLesson, PATH_STAGES } from '../../content/path';
 
@@ -217,6 +217,21 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
             );
             if (res.redacted.length) toast(`Скрыто перед сохранением: ${res.redacted.join(', ')}`);
             if (covered < Math.ceil(totalIdeas / 2)) toast('Сохранено. Попробуй позже раскрыть больше ключевых идей — тогда объяснение засчитается.');
+            setSavedBlocks((s) => ({ ...s, [step]: true }));
+          }}
+          onChallenge={(predicted) => {
+            if (block.type !== 'challenge') return;
+            const p = block.predict;
+            update((m) =>
+              recordChallenge(m, {
+                topicId: lesson.topicId,
+                challengeId: block.id,
+                widget: block.widget,
+                predicted,
+                correct: p?.correct,
+                misconception: predicted !== undefined ? p?.options[predicted]?.misconception : undefined,
+              }),
+            );
             setSavedBlocks((s) => ({ ...s, [step]: true }));
           }}
           onProblem={(id, correct, hints) => {

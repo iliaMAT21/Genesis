@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useGoalReport } from './goal';
 
 /* ───────────── 1. Сортировщик утверждений ───────────── */
 
@@ -148,6 +149,7 @@ export function TechChain() {
 /* ───────────── 3. Экспонента: бумага до Луны ───────────── */
 
 export function Exponential() {
+  const report = useGoalReport();
   const [guess, setGuess] = useState('');
   const [folds, setFolds] = useState(10);
   const [revealed, setRevealed] = useState(false);
@@ -158,6 +160,10 @@ export function Exponential() {
     return `${Math.round(v / 1e6).toLocaleString('ru-RU')} км`;
   };
   const moonKm = 384_400;
+  const reached = revealed && mm / 1e6 >= moonKm;
+  useEffect(() => {
+    if (reached) report('moon');
+  }, [reached, report]);
   const ref = mm / 1e6 >= moonKm ? 'дальше Луны!' : mm >= 8.8e6 ? 'выше Эвереста' : mm >= 828_000 ? 'выше небоскрёба Бурдж-Халифа' : mm >= 1700 ? 'выше человека' : '';
   return (
     <div className="card">

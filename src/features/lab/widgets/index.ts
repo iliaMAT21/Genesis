@@ -3,6 +3,7 @@ import type { DisciplineId, WidgetId } from '../../../core/types';
 import { ClaimSorter, BatAndBall, TechChain, Exponential } from './simple';
 import { Eratosthenes, CosmicScale, Neuron } from './svgWidgets';
 import { NewtonCannon, NaturalSelection } from './canvasWidgets';
+import { Coins, Bits, Lever } from './handsOn';
 
 export interface WidgetDef {
   title: string;
@@ -22,4 +23,7 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   'bat-and-ball': { title: 'Бита и мяч', description: 'Поймай свою интуицию на ошибке', discipline: 'psych', lessonId: 'mind', Component: BatAndBall },
   'claim-sorter': { title: 'Факт или гипотеза?', description: 'Разложи утверждения по полкам', discipline: 'philo', lessonId: 'knowledge', Component: ClaimSorter },
   'tech-chain': { title: 'От открытия до радио', description: 'Восстанови цепочку изобретения', discipline: 'eng', lessonId: 'tech', Component: TechChain },
+  coins: { title: 'Помнит ли монета?', description: 'Бросай монету и проверь, влияет ли прошлое на следующий бросок', discipline: 'math', lessonId: 'probability', Component: Coins },
+  bits: { title: 'Восемь лампочек', description: 'Собери число из включённых и выключенных лампочек', discipline: 'math', lessonId: 'binary', Component: Bits },
+  lever: { title: 'Рычаг', description: 'Подними камень в четыре раза тяжелее своей силы', discipline: 'eng', lessonId: 'mechanisms', Component: Lever },
 };

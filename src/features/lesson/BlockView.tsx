@@ -6,6 +6,7 @@ import { TOPIC_BY_ID } from '../../content/disciplines';
 import { WIDGETS } from '../lab/widgets';
 import { go } from '../../ui/router';
 import { ProblemView } from './ProblemView';
+import { ChallengeView } from './ChallengeView';
 
 export function ChoiceQuestionView({ q, onAnswer, answered }: { q: ChoiceQuestion; onAnswer: (chosen: number) => void; answered?: number }) {
   return (
@@ -44,10 +45,12 @@ interface Props {
   onExplain?: (text: string, covered: number, total: number) => void;
   onTask?: (text: string) => void;
   onProblem?: (problemId: string, correct: boolean, hintsUsed: number) => void;
+  /** «Сделай сам»: цель достигнута (predicted — индекс догадки, если она была). */
+  onChallenge?: (predicted?: number) => void;
   saved?: boolean;
 }
 
-export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onProblem, saved }: Props) {
+export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onProblem, onChallenge, saved }: Props) {
   const [text, setText] = useState('');
   const [covered, setCovered] = useState<boolean[]>([]);
   const [compare, setCompare] = useState(false);
@@ -134,6 +137,8 @@ export function BlockView({ block, onCheck, checkAnswer, onExplain, onTask, onPr
         </div>
       );
     }
+    case 'challenge':
+      return <ChallengeView block={block} onDone={onChallenge} />;
     case 'check':
       return (
         <div className="lesson-block">

@@ -49,7 +49,7 @@ describe('уроки', () => {
     expect(lesson.blocks.some((b) => b.type === 'explain' && b.level === 'core')).toBe(true);
     // Разделение факта, гипотезы и философии.
     expect(lesson.blocks.some((b) => b.type === 'claim')).toBe(true);
-    expect(lesson.blocks.some((b) => b.type === 'widget')).toBe(true);
+    expect(lesson.blocks.some((b) => b.type === 'widget' || b.type === 'challenge')).toBe(true);
     expect(lesson.blocks.some((b) => b.type === 'connections')).toBe(true);
     expect(lesson.quiz.length).toBeGreaterThanOrEqual(4);
     expect(lesson.sources.length).toBeGreaterThanOrEqual(3);
