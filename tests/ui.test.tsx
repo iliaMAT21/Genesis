@@ -34,6 +34,15 @@ async function completeOnboarding() {
   fireEvent.click(screen.getByText('Глубоко в науку'));
   fireEvent.click(screen.getByText('Дальше'));
   fireEvent.click(screen.getByText('Начать исследование'));
+  // Затем — знакомство «как тебе лучше учиться» (без ИИ — пять заготовленных вопросов).
+  expect(await screen.findByText(/без ИИ: вопросы заготовлены заранее/)).toBeTruthy();
+  for (let i = 0; i < 5; i++) {
+    fireEvent.click(screen.getAllByRole('button', { pressed: false }).find((b) => b.classList.contains('option'))!);
+    fireEvent.click(screen.getByText(i < 4 ? 'Дальше' : 'Готово'));
+  }
+  expect(await screen.findByText('Подача настроена под тебя')).toBeTruthy();
+  expect(screen.getByText('Локальная настройка (не ИИ)')).toBeTruthy();
+  fireEvent.click(screen.getByText('Начать учиться'));
   // После знакомства — экран «Как устроен GENESIS».
   expect(await screen.findByText('Один день в GENESIS')).toBeTruthy();
   fireEvent.click(screen.getByText('Понятно, начинаем'));
@@ -52,7 +61,8 @@ describe('интерфейс', () => {
     expect(screen.getByText('Следующий шаг')).toBeTruthy();
     expect(screen.getByText(/Почему сейчас/)).toBeTruthy();
     expect(screen.getByText(/Этап 1 из 4/)).toBeTruthy();
-    expect(screen.getByText(/Начать · 20 мин/)).toBeTruthy();
+    // На знакомстве выбрано «Минут 5» — подстройка сделала урок коротким.
+    expect(screen.getByText(/Начать · 5 мин/)).toBeTruthy();
     // Загадка, факт и эксперимент — свёрнуты в «Ещё на сегодня».
     expect(screen.getByText(/Ещё на сегодня/)).toBeTruthy();
     expect(screen.getByText(/Загадка дня/)).toBeTruthy();
@@ -131,7 +141,7 @@ describe('интерфейс', () => {
     expect(screen.queryByText('Резервная копия')).toBeNull();
     goto('#/settings');
     expect(await screen.findByRole('heading', { name: 'Настройки' })).toBeTruthy();
-    for (const t of ['ИИ-наставник', 'Телефон и компьютер', 'Резервная копия', 'Текст и анимация', 'Приватность', 'Пакеты знаний', 'Как устроен GENESIS', 'Удалить всю память']) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
+    for (const t of ['Аккаунт', 'ИИ-наставник', 'Телефон и компьютер без аккаунта', 'Резервная копия', 'Текст и анимация', 'Приватность', 'Пакеты знаний', 'Как устроен GENESIS', 'Удалить всю память']) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
     expect(screen.queryByText('Интересы, цель и формат')).toBeNull();
   });
 });

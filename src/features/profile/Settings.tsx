@@ -1,3 +1,4 @@
+import { AccountSettings } from './AccountSettings';
 import { useEffect, useRef, useState } from 'react';
 import { forget, mergeMemory } from '../../core/sync/merge';
 import { Packs } from './Packs';
@@ -67,10 +68,13 @@ export function Settings() {
       <p className="dim small">Наставник, копии, синхронизация и вид приложения. Учёба и память о тебе — в «Профиле».</p>
 
       <div className="card group">
+        <Fold title="Аккаунт" meta={s.account?.token ? s.account.login : 'не вошёл'}>
+          <AccountSettings />
+        </Fold>
         <Fold title="ИИ-наставник" meta={aiOn ? 'ИИ' : 'Локальный'}>
           <AiSettings />
         </Fold>
-        <Fold title="Телефон и компьютер" meta={syncOn ? 'вкл.' : 'выкл.'}>
+        <Fold title="Телефон и компьютер без аккаунта" meta={syncOn ? 'вкл.' : 'выкл.'}>
           <SyncSettings />
         </Fold>
         <Fold title="Резервная копия" meta={s.lastExportAt ? formatDate(s.lastExportAt) : 'не было'}>

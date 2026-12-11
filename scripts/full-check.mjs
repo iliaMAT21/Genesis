@@ -22,8 +22,8 @@ const srv = createServer(async (req, res) => {
   }
 }).listen(4174);
 
-const ROUTES = ['', 'map', 'map/physics', 'topic/physics.motion', 'lesson/motion?mode=deep', 'lesson/stars?mode=quick', 'review', 'program', 'day/week1', 'day/review4', 'day/research', 'day/final', 'lab', 'lab/newton-cannon', 'lab/cosmic-scale', 'tutor', 'lab/lever', 'lab/coins', 'lab/bits', 'lab/moon-echo', 'lab/energy-hill', 'lab/wason', 'lab/star-scale', 'lesson/mechanisms?mode=quick', 'ask', 'hypotheses', 'report', 'knows', 'guide', 'me', 'settings', 'day/d12', 'lesson/probability?mode=standard'];
-const DANGER = /Включить синхрон|Синхронизировать|Удал|Очист|Отключить|Восстанов|Объедин|Подключить пакет|Сохранить копию|Отправить|Выключить|Откатить|↺/;
+const ROUTES = ['', 'map', 'map/physics', 'topic/physics.motion', 'lesson/motion?mode=deep', 'lesson/stars?mode=quick', 'review', 'program', 'day/week1', 'day/review4', 'day/research', 'day/final', 'lab', 'lab/newton-cannon', 'lab/cosmic-scale', 'tutor', 'lab/lever', 'lab/coins', 'lab/bits', 'lab/moon-echo', 'lab/energy-hill', 'lab/wason', 'lab/star-scale', 'lesson/mechanisms?mode=quick', 'ask', 'hypotheses', 'report', 'knows', 'guide', 'me', 'settings', 'learning', 'intake', 'day/d12', 'lesson/probability?mode=standard'];
+const DANGER = /Включить синхрон|Не про меня|Пропустить|Войти|Создать аккаунт|Выйти|Проверить|Обновить с ИИ|Пересчитать|Вернуть прежнюю|Сменить|Снять закреп|Синхронизировать|Удал|Очист|Отключить|Восстанов|Объедин|Подключить пакет|Сохранить копию|Отправить|Выключить|Откатить|↺/;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium' });
 const report = {};
@@ -49,6 +49,11 @@ for (const [name, opts] of [
   await page.getByText('Добро пожаловать во Вселенную знаний').waitFor();
   for (let i = 0; i < 4; i++) await page.getByText('Дальше').click();
   await page.getByText('Начать исследование').click();
+  for (const [i, pick] of [1, 1, 0, 0, 2].entries()) {
+    await page.locator('button.option').nth(pick).click();
+    await page.getByRole('button', { name: i < 4 ? 'Дальше' : 'Готово', exact: true }).click();
+  }
+  await page.getByText('Начать учиться').click();
   await page.getByText('Понятно, начинаем').click();
 
   for (const r of ROUTES) {

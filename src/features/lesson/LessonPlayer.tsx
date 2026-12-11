@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LESSON_BY_ID } from '../../content/lessons';
 import { MODE_INFO, CONTENT_STATUS_LABEL, type ChoiceQuestion, type LessonMode } from '../../core/types';
 import { useMemory } from '../../ui/MemoryContext';
@@ -10,6 +10,8 @@ import { BlockView, ChoiceQuestionView } from './BlockView';
 import { recordQuiz, recordAnswer, recordProblem, recordChallenge, saveLessonPosition, type QuizOutcome } from '../../core/learning/engine';
 import { QuizResult } from './QuizResult';
 import { whyForLesson, PATH_STAGES } from '../../content/path';
+import { arrangeBlocks } from '../../core/learner/strategy';
+import { startSession, recordBlockTime, finishSession, recordPeek } from '../../core/learner/sessions';
 
 interface Props {
   lessonId: string;
@@ -41,7 +43,25 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
 
   const effectiveMode: LessonMode | undefined = choosing ? undefined : (mode ?? (unfinished?.mode as LessonMode | undefined) ?? memory.profile.preferredMode);
   const pos = useMemo(() => (isReview ? undefined : whyForLesson(memory.plan, lessonId)), [memory.plan, lessonId, isReview]);
-  const blocks = useMemo(() => (lesson && effectiveMode ? lesson.blocks.filter((b) => MODE_INFO[effectiveMode].levels.includes(b.level)) : []), [lesson, effectiveMode]);
+  // Подача под человека: порядок блоков и доля практики — из подстройки (темы и проверки те же).
+  const strategy = memory.learner.strategy;
+  const blocks = useMemo(() => (lesson && effectiveMode ? arrangeBlocks(lesson.blocks, effectiveMode, strategy) : []), [lesson, effectiveMode, strategy]);
+
+  // Наблюдение: сколько времени на каждом блоке и дошёл ли до конца (для портрета «Как я учусь»).
+  const sessionRef = useRef<string | null>(null);
+  const blockStart = useRef(Date.now());
+  useEffect(() => {
+    if (!lesson || !effectiveMode || isReview || sessionRef.current) return;
+    sessionRef.current = update((m) => startSession(m, lesson.id, effectiveMode));
+    blockStart.current = Date.now();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lesson?.id, effectiveMode, isReview]);
+  const noteBlockTime = () => {
+    const b = blocks[step];
+    const id = sessionRef.current;
+    if (b && id) update((m) => recordBlockTime(m, id, b.type, Date.now() - blockStart.current));
+    blockStart.current = Date.now();
+  };
   const quiz = useMemo(() => (lesson && effectiveMode ? pickQuiz(lesson.quiz, isReview ? 3 : MODE_INFO[effectiveMode].quizSize, !!isReview || attempt > 0) : []), [lesson, effectiveMode, isReview, attempt]);
 
   // Наставник видит текущий шаг урока: текст блока, вопрос, ответ ученика (правильный ответ — только после попытки).
@@ -133,6 +153,7 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
   const block = blocks[step];
 
   const goNext = () => {
+    noteBlockTime();
     if (step + 1 < blocks.length) {
       setStep(step + 1);
       update((m) => saveLessonPosition(m, lesson.id, effectiveMode, step + 1));
@@ -155,6 +176,8 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
         { isReview },
       ),
     );
+    const sid = sessionRef.current;
+    if (sid) update((m) => finishSession(m, sid, { correct: result.correct, total: result.total }));
     setOutcome(result);
     setPhase('result');
     window.scrollTo({ top: 0 });
@@ -204,6 +227,11 @@ export function LessonPlayer({ lessonId, mode: modeProp, isReview }: Props) {
             update((m) => saveLessonPosition(m, lesson.id, effectiveMode, step));
           }}
           saved={savedBlocks[step]}
+          historyOpen={strategy?.history === 'open'}
+          onPeek={(what) => {
+            const sid = sessionRef.current;
+            if (sid) update((m) => recordPeek(m, sid, what));
+          }}
           onExplain={(text, covered, totalIdeas) => {
             const res = update((m) =>
               recordAnswer(m, {

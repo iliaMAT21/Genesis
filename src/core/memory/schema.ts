@@ -1,7 +1,7 @@
 import type { LessonMode, MasteryState, PlanDay } from '../types';
 
 /** Версия схемы памяти. Увеличивать при несовместимых изменениях и добавлять миграцию в migrate.ts. */
-export const MEMORY_SCHEMA_VERSION = 3;
+export const MEMORY_SCHEMA_VERSION = 4;
 
 export type ExplanationStyle = 'analogies' | 'visual' | 'story' | 'formal' | 'practical';
 
@@ -174,6 +174,20 @@ export interface Settings {
   aiMonthlyRequestLimit: number;
   /** Синхронизация между устройствами (настройка конкретного устройства, в копию и в облако не уходит токен). */
   sync: SyncSettings;
+  /** Аккаунт на сервере GENESIS (настройка устройства; токен входа в копии не попадает). */
+  account?: AccountSettings;
+}
+
+export interface AccountSettings {
+  /** Адрес сервера GENESIS (тот же, что у ИИ-наставника). */
+  server: string;
+  login: string;
+  /** Токен входа (не пароль). Пустой — не вошёл. */
+  token: string;
+  /** Версия памяти на сервере, с которой последний раз совпадала эта копия. */
+  rev: number;
+  lastSyncAt?: string;
+  lastError?: string;
 }
 
 export interface SyncSettings {
@@ -221,6 +235,92 @@ export interface Memory {
   updatedAt: string;
   /** Удалённые записи: id → дата. Чтобы удалённое на одном устройстве не вернулось с другого. */
   tombstones: Record<string, string>;
+  /** Как человек учится: наблюдения, знакомство, портрет и текущая подстройка подачи (схема 4). */
+  learner: LearnerModel;
+}
+
+/* ───────────── Портрет ученика и подстройка (см. core/learner) ───────────── */
+
+/** Одна попытка урока: сколько времени ушло на каждый блок, дошёл ли до конца. */
+export interface LessonSession {
+  id: string;
+  date: string;
+  lessonId: string;
+  mode: LessonMode;
+  /** Блоки в порядке прохождения: тип и время на блоке (мс, не больше 10 минут на блок). */
+  blocks: { type: string; ms: number }[];
+  /** Что открыто по желанию: history — история «кто и когда», more — дополнительные вопросы, alt — другое объяснение. */
+  peeks: string[];
+  finished: boolean;
+  quiz?: { correct: number; total: number };
+  updatedAt: string;
+}
+
+/**
+ * Запись портрета. Три вида честно разделены:
+ *  measured — посчитано по действиям (цифры);
+ *  self — со слов человека (знакомство);
+ *  hypothesis — предположение (локальное правило или ИИ), его можно отклонить.
+ */
+export interface PortraitNote {
+  id: string;
+  kind: 'measured' | 'self' | 'hypothesis';
+  text: string;
+  /** На чём основано. */
+  evidence?: string;
+  source: 'local' | 'ai' | 'user';
+  createdAt: string;
+  /** Человек отклонил предположение: оно больше не используется и передаётся ИИ как «не подтвердилось». */
+  rejected?: boolean;
+}
+
+export type BlockOrder = 'default' | 'model-first' | 'explain-first';
+
+/** Как подавать материал этому человеку. Темы и критерии освоения не меняются — только подача. */
+export interface LearningStrategy {
+  source: 'local' | 'ai' | 'user';
+  updatedAt: string;
+  /** Длина урока по умолчанию. */
+  defaultMode: LessonMode;
+  /** Порядок блоков: сначала модель/опыт или сначала объяснение. */
+  blockOrder: BlockOrder;
+  /** more — в урок добавляются задачи и «Сделай сам» из глубокого уровня. */
+  practice: 'normal' | 'more';
+  /** История открытий: свёрнута или сразу открыта. */
+  history: 'folded' | 'open';
+  /** Темп: сколько новых уроков предлагать в день. */
+  pace: 'gentle' | 'normal' | 'fast';
+  /** «Ещё на сегодня» на главном экране: свёрнуто или открыто. */
+  extras: 'folded' | 'open';
+  styles: ExplanationStyle[];
+  textSize?: TextSize;
+  /** Как наставнику говорить с этим человеком (передаётся ИИ). */
+  mentorNote: string;
+  /** Одна фраза: суть подстройки. */
+  summary: string;
+  /** Почему так: по одной причине на решение. */
+  reasons: string[];
+}
+
+export interface LearnerModel {
+  sessions: LessonSession[];
+  /** Ответы знакомства: вопрос → ответ. */
+  intake: { q: string; a: string; date: string }[];
+  /** Когда знакомство завершено (или пропущено). */
+  intakeDone?: string;
+  intakeSkipped?: boolean;
+  /** Каким способом прошло знакомство. */
+  intakeBy?: 'ai' | 'local';
+  notes: PortraitNote[];
+  strategy?: LearningStrategy;
+  /** Предыдущие подстройки (последние 10) — чтобы вернуть. */
+  strategyHistory: LearningStrategy[];
+  /** Поля, которые человек поменял сам: автоматическая подстройка их не трогает. */
+  locked: string[];
+  lastAdaptAt?: string;
+  /** Собственный выбор человека (знакомство, Профиль) — от него отталкивается автоматическая подстройка. */
+  chosenMode?: LessonMode;
+  chosenStyles?: ExplanationStyle[];
 }
 
 export interface DiagnosticResult {

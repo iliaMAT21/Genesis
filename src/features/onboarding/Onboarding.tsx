@@ -7,6 +7,7 @@ import { go } from '../../ui/router';
 import { GOALS, LEVELS } from '../../core/personal';
 import { parseImport, ImportError } from '../../core/memory/io';
 import { SyncSettings } from '../profile/SyncSettings';
+import { AccountSettings } from '../profile/AccountSettings';
 
 const STYLES: { id: ExplanationStyle; label: string; hint: string }[] = [
   { id: 'analogies', label: 'Аналогии', hint: '«Это как…»' },
@@ -49,6 +50,8 @@ export function Onboarding() {
       m.profile.interests = interests;
       m.profile.preferredStyles = styles;
       m.profile.preferredMode = mode;
+      m.learner.chosenMode = mode;
+      m.learner.chosenStyles = [...styles];
       m.profile.goal = goal;
       m.profile.startLevel = level;
       m.profile.onboarded = true;
@@ -59,7 +62,8 @@ export function Onboarding() {
       if (storeName && name.trim()) m.profile.name = name.trim().slice(0, 40);
       m.planHistory.push({ date: now, description: 'Старт 30-дневной программы.', source: 'user' });
     });
-    go('guide');
+    // Дальше — знакомство: GENESIS узнаёт, как этому человеку лучше учиться.
+    go('intake');
   };
 
   return (
@@ -94,7 +98,9 @@ export function Onboarding() {
               Загрузить файл резервной копии
               <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && void restoreFromFile(e.target.files[0])} />
             </label>
-            <p className="small dim">или подключи синхронизацию тем же токеном, что и на другом устройстве:</p>
+            <p className="small dim">или войди в свой аккаунт GENESIS:</p>
+            <AccountSettings />
+            <p className="small dim">или подключи синхронизацию через GitHub тем же токеном, что и на другом устройстве:</p>
             <SyncSettings />
           </details>
         </div>

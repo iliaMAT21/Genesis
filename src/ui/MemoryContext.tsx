@@ -5,6 +5,7 @@ import { loadInstalledPacks } from '../content/packs';
 import { rebalanceAfterBreak } from '../core/learning/engine';
 import { mergeMemory } from '../core/sync/merge';
 import { syncWithGist } from '../core/sync/gist';
+import { syncWithAccount, AccountError } from '../core/sync/account';
 
 interface MemoryApi {
   memory: Memory;
@@ -94,12 +95,9 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
     },
     [persist],
   );
-  const syncNow = useCallback(async (): Promise<string | null> => {
-    const start = memRef.current;
-    const s = start?.settings.sync;
-    if (!start || !s || s.provider !== 'gist' || !s.token || syncBusy.current) return null;
-    syncBusy.current = true;
-    setSyncing(true);
+  const syncGist = useCallback(async (): Promise<string | null> => {
+    const start = memRef.current!;
+    const s = start.settings.sync;
     try {
       // Перед первым объединением — снимок на всякий случай.
       if (!s.lastSyncAt) await backupMemory(start, 'Перед первой синхронизацией');
@@ -121,14 +119,63 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
       const cur = memRef.current!;
       commit({ ...cur, settings: { ...cur.settings, sync: { ...cur.settings.sync, lastError: msg } } });
       return msg;
+    }
+  }, [commit]);
+
+  /** Аккаунт на сервере GENESIS: та же схема — скачать, объединить без потерь, записать. */
+  const syncAccount = useCallback(async (): Promise<string | null> => {
+    const start = memRef.current!;
+    const acc = start.settings.account!;
+    try {
+      if (!acc.lastSyncAt) await backupMemory(start, 'Перед первой синхронизацией с аккаунтом');
+      const res = await syncWithAccount(
+        acc,
+        (remote) => (remote ? mergeMemory(memRef.current!, remote) : structuredClone(memRef.current!)),
+        (m) => m.consent.storeChat,
+      );
+      const cur = memRef.current!;
+      const fin = mergeMemory(cur, res.merged);
+      fin.settings = { ...cur.settings, account: { ...cur.settings.account!, rev: res.rev, lastSyncAt: new Date().toISOString(), lastError: undefined } };
+      loadInstalledPacks(fin);
+      commit(fin);
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const cur = memRef.current!;
+      // Вход отменён или истёк — токен больше не годится.
+      const expired = e instanceof AccountError && e.status === 401;
+      if (cur.settings.account) commit({ ...cur, settings: { ...cur.settings, account: { ...cur.settings.account, token: expired ? '' : cur.settings.account.token, lastError: msg } } });
+      return msg;
+    }
+  }, [commit]);
+
+  const syncNow = useCallback(async (): Promise<string | null> => {
+    const start = memRef.current;
+    if (!start || syncBusy.current) return null;
+    const gist = start.settings.sync.provider === 'gist' && !!start.settings.sync.token;
+    const account = !!start.settings.account?.token;
+    if (!gist && !account) return null;
+    syncBusy.current = true;
+    setSyncing(true);
+    try {
+      const errors: string[] = [];
+      if (account) {
+        const e = await syncAccount();
+        if (e) errors.push(e);
+      }
+      if (gist) {
+        const e = await syncGist();
+        if (e) errors.push(e);
+      }
+      return errors.length ? errors.join(' ') : null;
     } finally {
       syncBusy.current = false;
       setSyncing(false);
     }
-  }, [commit]);
+  }, [syncAccount, syncGist]);
 
   // Автоматически: при открытии, при возвращении в приложение и через 15 секунд после изменений.
-  const configured = !!memory && memory.settings.sync.provider === 'gist' && !!memory.settings.sync.token;
+  const configured = !!memory && ((memory.settings.sync.provider === 'gist' && !!memory.settings.sync.token) || !!memory.settings.account?.token);
   const updatedAt = memory?.updatedAt;
   useEffect(() => {
     if (!configured) return;

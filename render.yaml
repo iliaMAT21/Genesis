@@ -25,5 +25,12 @@ services:
         value: medium
       - key: GENESIS_ALLOWED_ORIGIN
         value: https://iliamat21.github.io
+      # Аккаунты (docs/ACCOUNTS.md): адрес PostgreSQL (Neon) и код приглашения. Без DATABASE_URL аккаунты выключены.
+      - key: DATABASE_URL
+        sync: false
+      - key: GENESIS_REGISTRATION
+        value: invite
+      - key: GENESIS_INVITE_CODE
+        sync: false
       - key: NODE_VERSION
         value: "22"
